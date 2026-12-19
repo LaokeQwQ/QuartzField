@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 version="${1:-0.2.0-beta.1}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || exit 2
 swift scripts/sign-policy.swift --verify
-swift build -c release --arch arm64
+swift build -c release --arch arm64 -Xswiftc -gnone -Xlinker -S -Xlinker -x
 binary="$(swift build -c release --arch arm64 --show-bin-path)/QuartzField"
 mkdir -p dist
 app="dist/QuartzField.app"
@@ -15,9 +15,6 @@ fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/QuartzField"
 cp edge/public/v2/policy.json "$app/Contents/Resources/"
-# Remove linker object paths before sealing the bundle.
-codesign --remove-signature "$app/Contents/MacOS/QuartzField" 2>/dev/null || true
-strip -S -x "$app/Contents/MacOS/QuartzField"
 cp Marks/*.png "$app/Contents/Resources/"
 if [[ -n "${QF_LOCAL_MEDIA:-}" ]]; then
     cp "$QF_LOCAL_MEDIA"/{Field.mp4,Field.webp,bilibili.png,official.png} "$app/Contents/Resources/"
