@@ -17,17 +17,31 @@ export async function catalog(channel, request = fetch) {
   if (![l.version,g.version].every(v=>/^\d+\.\d+\.\d+$/.test(v)) || !Number.isSafeInteger(bytes) || bytes<1) throw Error('format')
   return {schema:1,channel,launcher:l.version,game:g.version,bytes,parts:g.pkg.packs.length}
 }
+export async function releases(request=fetch) {
+  const response = await request("https://api.github.com/repos/LaokeQwQ/QuartzField/releases?per_page=10", {
+    headers: {"User-Agent":"QuartzField-ReleaseCatalog","Accept":"application/vnd.github+json"}
+  })
+  if (!response.ok) throw Error("github")
+  const list=await response.json()
+  if(!Array.isArray(list)) throw Error("format")
+  return list.filter(r => !r.draft && /^v[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?$/.test(r.tag_name)).map(r => ({
+    tag_name:r.tag_name, draft:false,
+    assets:r.assets.filter(a=> a.name === "QuartzField-"+r.tag_name.slice(1)+"-arm64.zip" &&
+      a.browser_download_url === "https://github.com/LaokeQwQ/QuartzField/releases/download/"+r.tag_name+"/"+a.name &&
+      /^sha256:[0-9a-f]{64}$/.test(a.digest)).map(({name,digest,browser_download_url})=>({name,digest,browser_download_url}))
+  })).filter(r=>r.assets.length===1)
+}
 export default {
   async fetch(req,env,ctx) {
     const u = new URL(req.url)
-    const path = u.pathname.match(/^\/v1\/(official|bilibili)$/)
+    const path = u.pathname.match(/^\/v1\/(official|bilibili|releases)$/)
     if (req.method !== 'GET' || !path || u.search) return new Response('Not found',{status:404})
     const cache = caches.default
     const key = new Request(u.origin+u.pathname)
     const hit = await cache.match(key)
     if (hit) return hit
     try {
-      const r = Response.json(await catalog(path[1]),{headers:{'cache-control':'public,max-age=600'}})
+      const r = Response.json(path[1] === "releases" ? await releases() : await catalog(path[1]),{headers:{'cache-control':'public,max-age=600'}})
       ctx.waitUntil(cache.put(key,r.clone()))
       return r
     } catch { return Response.json({error:'upstream unavailable'},{status:502}) }

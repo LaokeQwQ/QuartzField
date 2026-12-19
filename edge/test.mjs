@@ -18,3 +18,14 @@ test('two channels, no links or secrets',async()=>{
 test('no arbitrary proxy',async()=>{
   for(const p of ['/','/v1/other','/v1/official?target=test']) assert.equal((await worker.fetch(new Request('https://example.test'+p))).status,404)
 })
+import {releases} from './worker.mjs'
+test('only release assets belonging to this repository',async()=>{
+  const name='QuartzField-0.1.0-beta.1-arm64.zip', tag_name='v0.1.0-beta.1'
+  const asset={name,digest:'sha256:'+'d'.repeat(64),browser_download_url:'https://github.com/LaokeQwQ/QuartzField/releases/download/'+tag_name+'/'+name}
+  const input=[
+    {tag_name,draft:true,assets:[asset]},
+    {tag_name,draft:false,assets:[{...asset,browser_download_url:'https://example.com/other.zip'}]},
+    {tag_name,draft:false,assets:[asset],body:'extra'}
+  ]
+  assert.deepEqual(await releases(async()=>Response.json(input)),[{tag_name,draft:false,assets:[asset]}])
+})

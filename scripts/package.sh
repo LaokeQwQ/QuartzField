@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-0.1.0-beta.1}"
+version="${1:-0.1.0-beta.2}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || exit 2
 swift build -c release --arch arm64
 binary="$(swift build -c release --arch arm64 --show-bin-path)/QuartzField"

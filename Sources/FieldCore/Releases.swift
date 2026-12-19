@@ -29,7 +29,13 @@ extension Transfer {
         return nil
     }
     public func update(installed:String) throws -> String {
-        let releases:[Release] = try json(URL(string:"https://api.github.com/repos/LaokeQwQ/QuartzField/releases?per_page=10")!)
+        let releases:[Release]
+        do {
+            releases = try json(URL(string:"https://api.github.com/repos/LaokeQwQ/QuartzField/releases?per_page=10")!,timeout:7)
+        } catch {
+            releases = try json(URL(string:"https://quartzfield-releases.coqimax.workers.dev/v1/releases")!,timeout:12)
+            if releases.isEmpty { throw Problem("暂时无法获取有效的发布清单，请稍后再试。") }
+        }
         guard let asset = try Self.updateAsset(releases,installed:installed) else { return "未发现更新的 QuartzField 版本。" }
         let folder = Field.home.appendingPathComponent("Downloads/QuartzField")
         let fm = FileManager.default
