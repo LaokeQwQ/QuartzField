@@ -1,0 +1,20 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import worker, {catalog} from './worker.mjs'
+test('two channels, no links or secrets',async()=>{
+  for (const lane of ['official','bilibili']) {
+    const key=lane==='official'?'1':'2'
+    const result=await catalog(lane,async(url,options)=>{
+      if(!options) {
+        assert.equal(new URL(url).searchParams.get('channel'),key)
+        return Response.json({version:'1.7.4',zip_package_url:'private'})
+      }
+      assert.equal(JSON.parse(options.body).proxy_reqs[0].get_latest_game_req.channel,key)
+      return Response.json({proxy_rsps:[{get_latest_game_rsp:{version:'1.7.2',pkg:{packs:[{url:'private',package_size:'45'}]}}}]})
+    })
+    assert.deepEqual(result,{channel:lane,launcher:'1.7.4',game:'1.7.2',bytes:45,parts:1,schema:1})
+  }
+})
+test('no arbitrary proxy',async()=>{
+  for(const p of ['/','/v1/other','/v1/official?target=test']) assert.equal((await worker.fetch(new Request('https://example.test'+p))).status,404)
+})

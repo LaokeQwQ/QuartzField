@@ -1,0 +1,8 @@
+{
+  "name": "quartzfield-releases",
+  "main": "worker.mjs",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-01-01",
+  "observability": { "enabled": false }
+}

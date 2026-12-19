@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+.swiftpm/
+dist/
+*.log
+*.exe
+*.dylib
+*.app/
+*.tar.xz
+
+edge/.wrangler/
+.wrangler/
