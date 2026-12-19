@@ -44,7 +44,10 @@ struct Home: View {
         HStack(spacing:0) {
             VStack(spacing:17) {
                 Button { model.page = 0 } label: {
-                    Emblem(name:"A").frame(width:36,height:36)
+                    VStack(spacing:8) {
+                        Emblem(name:"A").frame(width:36,height:36)
+                        Text("QuartzField").font(.system(size:11,weight:.semibold)).tracking(-0.25)
+                    }
                 }.help("QuartzField")
                 Divider().padding(.horizontal,19)
                 rail("gamecontroller.fill","游戏",0)
@@ -61,7 +64,7 @@ struct Home: View {
         }
         .font(face(14)).ignoresSafeArea(.container,edges:.top)
         .onReceive(Timer.publish(every:0.4,on:.main,in:.common).autoconnect()) { _ in
-            if follow && !model.playing { model.companion.follow(snap,mark:"A") } else { model.companion.hide() }
+            if follow && !model.playing && snap.launcherPID != nil { model.companion.follow(snap,mark:"A") } else { model.companion.hide() }
         }
         .onDisappear { model.companion.hide() }
         .task(id:model.selected) { await model.refresh(proxy) }
@@ -114,7 +117,6 @@ struct Home: View {
                            startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:12) {
                 HStack(spacing:12) {
-                    Text("QuartzField").font(.system(size:19,weight:.semibold)).tracking(-0.5)
                     Spacer()
                     state.padding(.horizontal,14).frame(height:34).background(.black.opacity(0.64),in:Capsule())
                     Button { movie.toggle() } label: {
@@ -123,7 +125,7 @@ struct Home: View {
                     }.buttonStyle(.plain).help(movie ? "暂停启动器背景":"播放启动器背景")
                 }
                 Spacer()
-                Text("明日方舟：终末地").font(face(34,.bold)).shadow(radius:8)
+                Text("明日方舟：终末地").font(face(34,.bold)).shadow(color:.black.opacity(0.65),radius:8)
                 if !model.available.isEmpty { Text(model.available).font(face(13,.medium)).foregroundStyle(.white.opacity(0.86)) }
                 HStack(spacing:12) {
                     channels
@@ -177,6 +179,22 @@ struct Home: View {
                     Link("渠道官网 ↗",destination:model.selected.download)
                 }
                 Text("已有版本优先获取增量，否则提示完整包大小。分卷只保存到 Downloads，官方程序负责游戏文件安装和更新，可能需要重新下载。").foregroundStyle(.secondary)
+                HStack {
+                    Button("检查并更新渠道启动器") {
+                        let net = proxy, f = field
+                        model.notice = "正在检查官方启动器…"
+                        model.action {
+                            if (try? f.checkLauncher()) != nil { return "已验证本渠道 1.7.4 启动器。" }
+                            try Transfer(net).installLauncher(f,upgrade:true)
+                            return "渠道启动器已升级并校验。"
+                        }
+                    }.disabled(!field.ready || !snap.processes.isEmpty || field.launcher == nil)
+                    Button("检查 QuartzField 新版") {
+                        let net = proxy
+                        model.notice = "正在检查 GitHub Releases…"
+                        model.action { try Transfer(net).update(installed:release) }
+                    }
+                }
                 Button("显示资源目录"){
                     let path = Field.home.appendingPathComponent("Downloads")
                     try? FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)

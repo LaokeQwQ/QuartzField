@@ -197,7 +197,11 @@ public struct Field: Sendable {
     public func launch(_ file: URL, hud: Bool = false, scale: Int = 100, workers: Int = 4, careful: Bool = false) throws {
         guard file.pathExtension.lowercased() == "exe", FileManager.default.fileExists(atPath: file.path) else { throw Problem("未找到可运行的 .exe 文件。") }
         guard file.lastPathComponent.lowercased() != "endfield.exe" else { throw Problem("请通过渠道启动器打开游戏。") }
-        try command(runtime.appendingPathComponent("bin/wine"), [windowsPath(file)], env: environment(hud:hud,scale:scale,workers:workers,careful:careful), directory: file.deletingLastPathComponent(), wait: false)
+        var args = [windowsPath(file)]
+        if channel == .official && file.lastPathComponent.lowercased() == "launcher.exe" {
+            args += ["--game=Endfield", "--reason=4"]
+        }
+        try command(runtime.appendingPathComponent("bin/wine"), args, env: environment(hud:hud,scale:scale,workers:workers,careful:careful), directory: file.deletingLastPathComponent(), wait: false)
     }
 
     public func processes() throws -> [Int32:String] {

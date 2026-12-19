@@ -86,3 +86,20 @@ final class FieldTests: XCTestCase {
         XCTAssertThrowsError(try Transfer().fetch(URL(string:"https://example.org/")!,to:file))
     }
 }
+
+extension FieldTests {
+    func testPrereleaseUpdateRules() throws {
+        let name = "QuartzField-0.1.0-beta.10-arm64.zip"
+        let official = URL(string:"https://github.com/LaokeQwQ/QuartzField/releases/download/v0.1.0-beta.10/"+name)!
+        let asset = Transfer.Release.Asset(name:name,digest:"sha256:"+String(repeating:"a",count:64),browser_download_url:official)
+        let item = Transfer.Release(tag_name:"v0.1.0-beta.10",assets:[asset],draft:false)
+        XCTAssertNotNil(try Transfer.updateAsset([item],installed:"0.1.0-beta.2"))
+        XCTAssertNil(try Transfer.updateAsset([item],installed:"0.1.0"))
+        XCTAssertNil(try Transfer.updateAsset([item],installed:"0.1.0-beta.10"))
+        let wrong = Transfer.Release.Asset(name:name,digest:asset.digest,browser_download_url:Field.archive)
+        let bad = Transfer.Release(tag_name:item.tag_name,assets:[wrong],draft:false)
+        XCTAssertThrowsError(try Transfer.updateAsset([bad],installed:"0.0.9"))
+        let stable = Transfer.Release.Asset(name:"QuartzField-0.1.0-arm64.zip",digest:asset.digest,browser_download_url:URL(string:"https://github.com/LaokeQwQ/QuartzField/releases/download/v0.1.0/QuartzField-0.1.0-arm64.zip")!)
+        XCTAssertNotNil(try Transfer.updateAsset([Transfer.Release(tag_name:"v0.1.0",assets:[stable],draft:false)],installed:"0.1.0-beta.10"))
+    }
+}

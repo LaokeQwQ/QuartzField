@@ -11,7 +11,7 @@ struct Movie: NSViewRepresentable {
             super.init(frame:.zero)
             wantsLayer = true
             layer = surface
-            surface.videoGravity = .resizeAspectFill
+            surface.videoGravity = .resize
             surface.player = player
             player.isMuted = true
             loop = AVPlayerLooper(player:player,templateItem:AVPlayerItem(url:url))
@@ -64,12 +64,15 @@ struct Backdrop: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         GeometryReader { g in
-            ZStack {
+            let factor = max(g.size.width/2324, g.size.height/1392)
+            ZStack(alignment:.topLeading) {
                 if let poster {
-                    Image(nsImage:poster).resizable().scaledToFill()
-                } else { Landscape() }
-                if play && !reduced, let url = Artwork.file("mp4") { Movie(url:url).frame(width:g.size.width,height:g.size.height) }
-            }.frame(width:g.size.width,height:g.size.height).clipped()
+                    Image(nsImage:poster).resizable().frame(width:2324*factor,height:1392*factor)
+                } else { Landscape().frame(width:g.size.width,height:g.size.height) }
+                if play && !reduced, let url = Artwork.file("mp4") {
+                    Movie(url:url).frame(width:2324*factor,height:1392*factor)
+                }
+            }.frame(width:g.size.width,height:g.size.height,alignment:.topLeading).clipped()
         }.allowsHitTesting(false)
     }
 }

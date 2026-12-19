@@ -46,9 +46,9 @@ extension Field {
     public func verifyGame(with net: Transfer) throws -> String {
         guard let game else { return "尚未安装游戏，请在渠道启动器中安装。" }
         let folder = game.deletingLastPathComponent()
-        guard let version = localVersion else { throw Problem("未识别本地版本，请先从官方启动器检查更新。") }
+        let version = localVersion ?? "0.0.0"
         let info = try net.gameInfo(channel, local:version)
-        guard info.version == version else { return "检测到 \(info.version) 更新，请在资源页获取分卷或使用官方更新。" }
+        guard version == "0.0.0" || info.version == version else { return "检测到 \(info.version) 更新，请在资源页获取分卷或使用官方更新。" }
         guard let digest = info.pkg?.game_files_md5, digest.count == 32 else { throw Problem("官方未提供列表校验值。") }
         let bytes = try Data(contentsOf:folder.appendingPathComponent("game_files"))
         let actual = Insecure.MD5.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
@@ -59,12 +59,12 @@ extension Field {
             defer { try? handle.close() }
             guard try handle.read(upToCount:2) == Data([77,90]) else { throw Problem("\(name) 文件头异常。") }
         }
-        return "\(version) · 官方文件列表摘要和 4 个程序文件头已通过"
+        return "\(info.version) · 官方文件列表摘要和 4 个程序文件头已通过"
     }
 }
 extension Transfer {
     struct LauncherInfo: Decodable { let version:String, zip_package_url:URL, package_size:String, md5:String }
-    public func installLauncher(_ f: Field) throws {
+    public func installLauncher(_ f: Field, upgrade: Bool = false) throws {
         let official = f.channel == .official
         let q = official ? "appcode=abYeZZ16BPluCFyT&channel=1" : "appcode=RhAij5MdwvTWpQ8N&channel=2&sub_channel=2&target_app=EndField"
         let meta: LauncherInfo = try json(URL(string:"https://launcher.hypergryph.com/api/launcher/get_latest?"+q)!)
@@ -90,8 +90,33 @@ extension Transfer {
             try fm.copyItem(at:files.appendingPathComponent(n),to:tree.appendingPathComponent(n))
         }
         guard try f.processes().isEmpty else { throw Problem("请先退出此渠道。") }
-        guard !fm.fileExists(atPath:base.path) else { throw Problem("已有安装目录，未覆盖。请关联 Launcher.exe 或通过官方程序更新。") }
-        try fm.moveItem(at:tree,to:base)
-        try f.checkLauncher()
+        if !fm.fileExists(atPath:base.path) {
+            try fm.moveItem(at:tree,to:base)
+            try f.checkLauncher()
+            return
+        }
+        guard upgrade, let current = f.launcher, current.deletingLastPathComponent().standardizedFileURL.path == base.path,
+              current.resolvingSymlinksInPath().path == current.path else {
+            throw Problem("已有安装目录或关联了外部启动器，未覆盖。请使用官方更新。")
+        }
+        let destination = base.appendingPathComponent(meta.version)
+        if fm.fileExists(atPath:destination.path) {
+            try f.checkLauncher()
+            return
+        }
+        let existing = try fm.contentsOfDirectory(atPath:base.path).filter(Transfer.version)
+        guard !existing.isEmpty, existing.allSatisfy({ $0.compare(meta.version,options:.numeric) == .orderedAscending }) else {
+            throw Problem("当前版本不适合增量升级，已保留原目录。")
+        }
+        let backup = base.appendingPathComponent("Launcher-\(UUID().uuidString).bak")
+        try fm.copyItem(at:current,to:backup)
+        try fm.moveItem(at:files,to:destination)
+        do {
+            guard rename(tree.appendingPathComponent("Launcher.exe").path,current.path) == 0 else { throw Problem("无法更新入口。") }
+            try f.checkLauncher()
+        } catch {
+            if rename(backup.path,current.path) == 0 { try? fm.moveItem(at:destination,to:files) }
+            throw error
+        }
     }
 }

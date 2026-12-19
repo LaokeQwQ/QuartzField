@@ -20,7 +20,7 @@ public struct Transfer: Sendable {
         try Task.checkCancellation()
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
               let host = url.host, ["launcher.hypergryph.com","beyond.hycdn.cn","launcher-sign.hycdn.cn",
-              "github.com","quartzfield-releases.coqimax.workers.dev","hg-utils-public.hycdn.cn"].contains(host),
+              "github.com","api.github.com","quartzfield-releases.coqimax.workers.dev","hg-utils-public.hycdn.cn"].contains(host),
               !url.absoluteString.contains(where: { $0 == "\"" || $0 == "\\" || $0.isNewline }),
               (try? output.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) != true
         else { throw Problem("已拒绝非官方地址或无效目标路径。") }
