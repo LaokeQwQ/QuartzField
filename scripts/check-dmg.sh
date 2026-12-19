@@ -10,7 +10,7 @@ test "$(readlink "$mount/Applications")" = /Applications
 test -f "$mount/.DS_Store"
 app="$mount/QuartzField.app"
 codesign --verify --strict --deep "$app"
-lipo -verify_arch arm64 "$app/Contents/MacOS/QuartzField"
+lipo "$app/Contents/MacOS/QuartzField" -verify_arch arm64
 if [[ -z "${QF_LOCAL_MEDIA:-}" ]]; then
     python3 scripts/audit-release.py "$app"
 fi
