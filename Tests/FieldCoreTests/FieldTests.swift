@@ -37,10 +37,10 @@ final class FieldTests: XCTestCase {
         XCTAssertFalse(Field.registry(scale:2).contains("Fonts"))
     }
     func testRenderEvidence() {
-        XCTAssertEqual(RenderReport("Could not load HGSetupCustomVulkan").api,"等待游戏日志")
-        XCTAssertEqual(RenderReport("[Vulkan init] Physical Device 0\r\nattempt: 0 useWideColorColorspace: 0").api,"Vulkan · 已请求显示")
+        XCTAssertEqual(RenderReport("Could not load HGSetupCustomVulkan").api,tr(.waiting))
+        XCTAssertEqual(RenderReport("[Vulkan init] Physical Device 0\r\nattempt: 0 useWideColorColorspace: 0").api,tr(.requested))
         let lines = "attempt: 0 useWideColorColorspace: 0\r\nHGCreateSwapchain: actual swapchain image count=3"
-        XCTAssertEqual(RenderReport(lines).api,"Vulkan · 已创建交换链")
+        XCTAssertEqual(RenderReport(lines).api,tr(.created))
         XCTAssertEqual(RenderReport(lines+"\r\nD3D11:").api,"Direct3D 11")
         XCTAssertNotNil(RenderReport("VK_ERROR_DEVICE_LOST").warning)
         XCTAssertEqual(Snapshot(processes:[2:"games.exe",3:"endfield.exe"]).gamePID,3)
@@ -56,7 +56,7 @@ final class FieldTests: XCTestCase {
         try Data(text.utf8).write(to:logs.appendingPathComponent("games.log"))
         XCTAssertEqual(b.localVersion,"1.7.2")
         try Data("D3D11:".utf8).write(to:b.player)
-        XCTAssertEqual(b.report(since:Date().addingTimeInterval(60)).api,"等待游戏日志")
+        XCTAssertEqual(b.report(since:Date().addingTimeInterval(60)).api,tr(.waiting))
     }
     func testProxyAndVersionValidation() throws {
         XCTAssertEqual(try Transfer().proxy,"")
@@ -89,7 +89,7 @@ final class FieldTests: XCTestCase {
 
 extension FieldTests {
     func testPrereleaseUpdateRules() throws {
-        let name = "QuartzField-0.1.0-beta.10-arm64.zip"
+        let name = "QuartzField-0.1.0-beta.10-arm64.dmg"
         let official = URL(string:"https://github.com/LaokeQwQ/QuartzField/releases/download/v0.1.0-beta.10/"+name)!
         let asset = Transfer.Release.Asset(name:name,digest:"sha256:"+String(repeating:"a",count:64),browser_download_url:official)
         let item = Transfer.Release(tag_name:"v0.1.0-beta.10",assets:[asset],draft:false)
@@ -99,7 +99,7 @@ extension FieldTests {
         let wrong = Transfer.Release.Asset(name:name,digest:asset.digest,browser_download_url:Field.archive)
         let bad = Transfer.Release(tag_name:item.tag_name,assets:[wrong],draft:false)
         XCTAssertThrowsError(try Transfer.updateAsset([bad],installed:"0.0.9"))
-        let stable = Transfer.Release.Asset(name:"QuartzField-0.1.0-arm64.zip",digest:asset.digest,browser_download_url:URL(string:"https://github.com/LaokeQwQ/QuartzField/releases/download/v0.1.0/QuartzField-0.1.0-arm64.zip")!)
+        let stable = Transfer.Release.Asset(name:"QuartzField-0.1.0-arm64.dmg",digest:asset.digest,browser_download_url:URL(string:"https://github.com/LaokeQwQ/QuartzField/releases/download/v0.1.0/QuartzField-0.1.0-arm64.dmg")!)
         XCTAssertNotNil(try Transfer.updateAsset([Transfer.Release(tag_name:"v0.1.0",assets:[stable],draft:false)],installed:"0.1.0-beta.10"))
     }
 }

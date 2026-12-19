@@ -28,7 +28,7 @@ struct Badge: View {
                 Text("v" + release).font(.system(size: 10, design: .monospaced))
                 HStack(spacing: 4) {
                     Circle().fill(.green).frame(width: 5, height: 5)
-                    Text(state).font(.system(size: 11))
+                    Text(state).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Link(destination: Field.repository) {
                     Label("GitHub", systemImage: "arrow.up.right").font(.system(size: 11))

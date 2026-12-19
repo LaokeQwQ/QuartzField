@@ -26,7 +26,7 @@ export async function releases(request=fetch) {
   if(!Array.isArray(list)) throw Error("format")
   return list.filter(r => !r.draft && /^v[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?$/.test(r.tag_name)).map(r => ({
     tag_name:r.tag_name, draft:false,
-    assets:r.assets.filter(a=> a.name === "QuartzField-"+r.tag_name.slice(1)+"-arm64.zip" &&
+    assets:r.assets.filter(a=> a.name === "QuartzField-"+r.tag_name.slice(1)+"-arm64.dmg" &&
       a.browser_download_url === "https://github.com/LaokeQwQ/QuartzField/releases/download/"+r.tag_name+"/"+a.name &&
       /^sha256:[0-9a-f]{64}$/.test(a.digest)).map(({name,digest,browser_download_url})=>({name,digest,browser_download_url}))
   })).filter(r=>r.assets.length===1)

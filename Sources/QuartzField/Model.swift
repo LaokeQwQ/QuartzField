@@ -14,6 +14,8 @@ import FieldCore
     }
     @Published var snapshot = Snapshot()
     @Published var notice = ""
+    @Published var policy: PolicyResult?
+    @Published var policyIssue: String?
     @Published var busy = false
     @Published var page = 0
     @Published var plan: Transfer.Plan?
@@ -26,6 +28,11 @@ import FieldCore
     let companion = Companion()
     var field: Field { Field(selected) }
     init() {
+        let preferences = UserDefaults.standard
+        if preferences.string(forKey:"type") == "系统默认" { preferences.removeObject(forKey:"type") }
+        if preferences.string(forKey:"profile") == nil, preferences.object(forKey:"careful") != nil {
+            preferences.set((preferences.bool(forKey:"careful") ? VulkanProfile.conservative : .standard).rawValue,forKey:"profile")
+        }
         selected = UserDefaults.standard.string(forKey:"channel").flatMap(Channel.init) ??
             (Field(.bilibili).launcher == nil ? .official : .bilibili)
         poster = Artwork.file("webp").flatMap(NSImage.init(contentsOf:))
@@ -45,7 +52,7 @@ import FieldCore
                 let active = ids.values.contains("endfield.exe") || ((try? other.processes()) ?? [:]).values.contains("endfield.exe")
                 return (ids,active)
             }.value
-            if selected == f.channel {
+            if !Task.isCancelled && selected == f.channel {
                 var s = Snapshot(processes:pair.0)
                 if let pid = s.gamePID, let start = ProcessDate.start(pid) {
                     s.report = f.report(since:start)
@@ -64,34 +71,59 @@ import FieldCore
     }
     func locate() {
         guard let url = pick("exe") else { return }
-        do { try field.select(url); notice = "已关联 " + selected.title + " 启动器" }
-        catch { notice = error.localizedDescription }
+        do { try field.select(url); notice = tr(.linked,selected.title) }
+        catch { notice = userMessage(error) }
     }
     func action(_ operation: @escaping @Sendable () throws -> String) {
         guard !busy else { return }
         busy = true
         Task {
             do { notice = try await Task.detached { try operation() }.value }
-            catch { notice = error.localizedDescription }
+            catch { notice = userMessage(error) }
             busy = false
             icons[selected] = Artwork.icon(selected)
         }
     }
-    func check(_ proxy:String) {
-        let f = field
-        notice = "正在核对启动器和游戏版本…"
-        action {
-            let net = try Transfer(proxy)
-            try f.checkLauncher()
-            return "启动器 SHA-256 已通过 · " + (try f.verifyGame(with:net))
+    func refreshPolicy(_ proxy:String) async {
+        do {
+            let result = try await Task.detached { try PolicyStore.resolve(Transfer(proxy)) }.value
+            if !Task.isCancelled { policy = result; policyIssue = nil }
+        } catch {
+            if !Task.isCancelled { policy = nil; policyIssue = userMessage(error) }
         }
     }
-    func launch(proxy:String,hud:Bool,scale:Int,workers:Int,careful:Bool) {
+    func repair(_ proxy:String) {
         let f = field
-        let dpi = Int(NSScreen.main?.backingScaleFactor ?? 2)
-        notice = f.ready ? "正在校验并准备\(selected.title)启动器…" : "正在从 GitHub 获取并校验 FineWine 3.5.1…"
+        notice = tr(.repairing)
         action {
             let net = try Transfer(proxy)
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at:tmp) }
+            try net.fetch(Field.archive,to:tmp,limit:220_000_000)
+            try f.install(tmp,replacing:true)
+            return tr(.runtimeInstalled)
+        }
+    }
+    func check(_ proxy:String,profile:VulkanProfile) {
+        let f = field
+        notice = tr(.checkingFiles)
+        action {
+            let net = try Transfer(proxy)
+            let result = try PolicyStore.resolve(net)
+            try result.policy.allow(f.channel,profile:profile)
+            try result.policy.checkRuntime(f.runtime)
+            try f.checkLauncher(result.policy)
+            return result.label + " · " + tr(.launcherVerified,try f.verifyGame(with:net,rules:result.policy))
+        }
+    }
+    func launch(proxy:String,hud:Bool,scale:Int,workers:Int,profile:VulkanProfile) {
+        let f = field
+        let dpi = Int(NSScreen.main?.backingScaleFactor ?? 2)
+        notice = f.ready ? tr(.preparing, selected.title) : tr(.fetchRuntime)
+        action {
+            let net = try Transfer(proxy)
+            var policy = try PolicyStore.resolve(net)
+            try policy.policy.allow(f.channel,profile:profile)
             if !f.ready {
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                 defer { try? FileManager.default.removeItem(at:tmp) }
@@ -99,27 +131,32 @@ import FieldCore
                 try f.install(tmp)
             }
             guard try f.processes().values.allSatisfy({ !["games.exe","endfield.exe","updater.exe"].contains($0) }) else {
-                throw Problem("该渠道仍在运行。切回现有窗口或从托盘退出后重试。")
+                throw Problem(tr(.stillRunning))
             }
+            try policy.policy.checkRuntime(f.runtime)
             try f.prepare(scale:dpi)
-            if f.launcher == nil { try net.installLauncher(f) }
-            try f.checkLauncher()
-            let result = try f.verifyGame(with:net)
-            guard let exe = f.launcher else { throw Problem("启动器安装失败。") }
-            try f.launch(exe,hud:hud,scale:scale,workers:workers,careful:careful)
-            return result
+            if f.launcher == nil {
+                try net.installLauncher(f,rules:policy.policy)
+                policy = try PolicyStore.resolve(net)
+                try policy.policy.allow(f.channel,profile:profile)
+            }
+            try f.checkLauncher(policy.policy)
+            let result = try f.verifyGame(with:net,rules:policy.policy)
+            guard let exe = f.launcher else { throw Problem(tr(.installFailed)) }
+            try f.launch(exe,hud:hud,scale:scale,workers:workers,profile:profile,rules:policy.policy)
+            return policy.online ? result : policy.label + " · " + result
         }
     }
     func refresh(_ proxy:String) async {
         let c = selected
         available = ""
         let value = await Task.detached { try? Transfer(proxy).catalog(c) }.value
-        if c == selected, let value { available = "客户端 \(value.game)   /   启动器 \(value.launcher)" }
+        if !Task.isCancelled, c == selected, let value { available = tr(.available, value.game, value.launcher) }
     }
     func query(proxy:String) {
         let f = field
         busy = true
-        notice = "正在获取官方清单…"
+        notice = tr(.fetching)
         Task {
             defer { busy = false }
             do {
@@ -128,17 +165,17 @@ import FieldCore
                 }.value
                 notice = value.summary
                 if !value.parts.isEmpty { plan = value }
-            } catch { notice = error.localizedDescription }
+            } catch { notice = userMessage(error) }
         }
     }
     func download(_ plan: Transfer.Plan, proxy:String, workers:Int) {
         guard !busy,plan.channel == selected else { return }
         busy = true
         downloading = true
-        notice = "正在下载并校验 \(plan.parts.count) 个分卷…"
+        notice = tr(.downloading, plan.parts.count)
         let task = Task.detached { [weak self] in
             try await Transfer(proxy).download(plan,root:Field.home,workers:workers) { [weak self] n,m in
-                Task { @MainActor in self?.notice = "已校验 \(n) / \(m) 个分卷" }
+                Task { @MainActor in self?.notice = tr(.progress, n, m) }
             }
         }
         transfer = task
@@ -146,9 +183,9 @@ import FieldCore
             defer { busy = false; downloading = false; transfer = nil }
             do {
                 let path = try await task.value
-                notice = "分卷已校验。由官方程序安装或修复，可能需要重新下载。"
+                notice = tr(.finished)
                 NSWorkspace.shared.open(path)
-            } catch { notice = task.isCancelled ? "已暂停。再次获取清单即可续传。" : error.localizedDescription }
+            } catch { notice = task.isCancelled ? tr(.paused) : userMessage(error) }
         }
     }
     func pause() { transfer?.cancel() }

@@ -8,7 +8,7 @@ public struct Transfer: Sendable {
         if !proxy.isEmpty {
             guard proxy.range(of: #"^(http|socks5h)://[A-Za-z0-9.-]+:[0-9]{1,5}$"#, options:.regularExpression) != nil,
                   let port = URL(string:proxy)?.port, (1...65535).contains(port) else {
-                throw Problem("代理格式为 http://主机:端口 或 socks5h://主机:端口，不接受账号密码。")
+                throw Problem(tr(.proxyFormat))
             }
         }
         self.proxy = proxy
@@ -20,10 +20,10 @@ public struct Transfer: Sendable {
         try Task.checkCancellation()
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
               let host = url.host, ["launcher.hypergryph.com","beyond.hycdn.cn","launcher-sign.hycdn.cn",
-              "github.com","api.github.com","quartzfield-releases.coqimax.workers.dev","hg-utils-public.hycdn.cn"].contains(host),
+              "github.com","raw.githubusercontent.com","api.github.com","quartzfield-releases.coqimax.workers.dev","hg-utils-public.hycdn.cn"].contains(host),
               !url.absoluteString.contains(where: { $0 == "\"" || $0 == "\\" || $0.isNewline }),
               (try? output.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) != true
-        else { throw Problem("已拒绝非官方地址或无效目标路径。") }
+        else { throw Problem(tr(.badDestination)) }
         let p = Process(), input = Pipe()
         p.executableURL = URL(fileURLWithPath:"/usr/bin/curl")
         var args = ["-q","-fsS","--proto","=https","--proto-redir","=https","--max-time",String(timeout),
@@ -44,7 +44,7 @@ public struct Transfer: Sendable {
             if Task.isCancelled { p.terminate(); p.waitUntilExit(); throw CancellationError() }
             Thread.sleep(forTimeInterval:0.1)
         }
-        guard p.terminationStatus == 0 else { throw Problem("连接 \(host) 失败（curl \(p.terminationStatus)），可重新获取清单或检查代理。") }
+        guard p.terminationStatus == 0 else { throw Problem(tr(.networkError, host, p.terminationStatus)) }
     }
     func json<T: Decodable>(_ url: URL, body: Data? = nil, timeout: Int = 16) throws -> T {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -58,7 +58,7 @@ public struct Transfer: Sendable {
     }
     public func catalog(_ c: Channel) throws -> Catalog {
         let value: Catalog = try json(URL(string:"https://quartzfield-releases.coqimax.workers.dev/v1/"+c.rawValue)!,timeout:8)
-        guard value.channel == c.rawValue, Self.version(value.game), Self.version(value.launcher) else { throw Problem("版本信息不一致。") }
+        guard value.channel == c.rawValue, Self.version(value.game), Self.version(value.launcher) else { throw Problem(tr(.inconsistent)) }
         return value
     }
     public static func version(_ v: String) -> Bool {
@@ -74,7 +74,7 @@ public struct Transfer: Sendable {
             guard url.scheme == "https", url.host == "beyond.hycdn.cn",url.path.hasPrefix("/6LL0KJuqHBVz33WK/"),
                   url.path.contains(path), (1...2_147_483_648).contains(bytes),
                   name.range(of:#"^[A-Za-z0-9_.-]+\.zip\.[0-9]{3,4}$"#,options:.regularExpression) != nil,
-                  md5.range(of:"^[0-9a-fA-F]{32}$",options:.regularExpression) != nil else { throw Problem("分卷元数据不符合所选渠道。") }
+                  md5.range(of:"^[0-9a-fA-F]{32}$",options:.regularExpression) != nil else { throw Problem(tr(.partInvalid)) }
         }
     }
     struct Group: Decodable { let packs: [Part]?, patches: [Part]?, game_files_md5:String? }
@@ -93,20 +93,20 @@ public struct Transfer: Sendable {
         public let parts: [Part]
         public var bytes:Int64 { parts.reduce(0){ $0 + $1.bytes } }
         public var summary: String {
-            if parts.isEmpty { return "已是最新版本 " + version }
+            if parts.isEmpty { return tr(.current,version) }
             let size = ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file)
-            return "\(delta ? "增量" : "完整")包 \(version) · \(parts.count) 个分卷 · \(size)"
+            return tr(.summary, tr(delta ? .delta : .full), version, parts.count, size)
         }
     }
     func gameInfo(_ channel: Channel, local: String) throws -> Response.Entry.Game {
-        guard Self.version(local) else { throw Problem("版本号应为三段数字。") }
+        guard Self.version(local) else { throw Problem(tr(.badVersion)) }
         let c = channel == .official ? "1" : "2"
         let req = ["appcode":"6LL0KJuqHBVz33WK","version":local,"channel":c,"sub_channel":c,"launcher_appcode":"abYeZZ16BPluCFyT"]
         let entry:[String:Any] = ["kind":"get_latest_game","get_latest_game_req":req]
         let body = try JSONSerialization.data(withJSONObject:["seq":"5","proxy_reqs":[entry]] as [String:Any])
         let response: Response = try json(URL(string:"https://launcher.hypergryph.com/api/proxy/batch_proxy")!,body:body)
         guard let g = response.proxy_rsps.first?.get_latest_game_rsp, g.request_version == local,
-              Self.version(g.version) else { throw Problem("官方版本信息无效。") }
+              Self.version(g.version) else { throw Problem(tr(.badMetadata)) }
         return g
     }
     public func plan(_ channel: Channel, local: String) throws -> Plan {
@@ -114,9 +114,9 @@ public struct Transfer: Sendable {
         let delta = !(g.patch?.patches?.isEmpty ?? true)
         let parts = delta ? (g.patch?.patches ?? []) : (g.pkg?.packs ?? [])
         guard (g.action == 0 && local == g.version && parts.isEmpty) ||
-                (g.action == 1 && !parts.isEmpty && parts.count <= 256) else { throw Problem("请通过渠道启动器检查游戏版本。") }
+                (g.action == 1 && !parts.isEmpty && parts.count <= 256) else { throw Problem(tr(.checkGame)) }
         for part in parts { try part.validate(channel) }
-        guard Set(parts.map(\.name)).count == parts.count else { throw Problem("分卷名重复。") }
+        guard Set(parts.map(\.name)).count == parts.count else { throw Problem(tr(.duplicate)) }
         return Plan(channel:channel,version:g.version,from:local,delta:delta,parts:parts)
     }
 
@@ -149,9 +149,9 @@ public struct Transfer: Sendable {
                 }
                 guard try Self.matches(item,at:partial) else {
                     try? FileManager.default.removeItem(at:partial)
-                    throw Problem("分卷校验未通过。")
+                    throw Problem(tr(.badPart))
                 }
-                guard rename(partial.path, final.path) == 0 else { throw Problem("保存分卷失败。") }
+                guard rename(partial.path, final.path) == 0 else { throw Problem(tr(.saveFailed)) }
                 return
             } catch { if attempt == 2 || Task.isCancelled { throw error } }
         }
@@ -162,16 +162,16 @@ public struct Transfer: Sendable {
         let folder = root.appendingPathComponent("Downloads/\(plan.channel.rawValue)/\(plan.from)-\(plan.version)")
         try fm.createDirectory(at:folder,withIntermediateDirectories:true)
         let lock = open(folder.path,O_RDONLY)
-        guard lock >= 0 else { throw Problem("下载目录不可用。") }
+        guard lock >= 0 else { throw Problem(tr(.noDirectory)) }
         defer { close(lock) }
-        guard flock(lock, LOCK_EX|LOCK_NB) == 0 else { throw Problem("该任务已在下载。") }
+        guard flock(lock, LOCK_EX|LOCK_NB) == 0 else { throw Problem(tr(.inProgress)) }
         let used = plan.parts.reduce(Int64(0)) { sum,item in
             let f = folder.appendingPathComponent(item.name)
             let bytes = [f,f.appendingPathExtension("partial")].compactMap { try? $0.resourceValues(forKeys:[.fileSizeKey]).fileSize }.max() ?? 0
             return sum + min(item.bytes,Int64(bytes))
         }
         let free = try folder.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity ?? 0
-        guard Int64(free) >= plan.bytes-used+2_147_483_648 else { throw Problem("磁盘空间不足，尚未开始下载。") }
+        guard Int64(free) >= plan.bytes-used+2_147_483_648 else { throw Problem(tr(.noSpace)) }
         try await withThrowingTaskGroup(of:Void.self) { group in
             var iterator = plan.parts.makeIterator(), count = 0
             for _ in 0..<max(1,min(workers,6)) {

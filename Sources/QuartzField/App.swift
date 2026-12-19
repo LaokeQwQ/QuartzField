@@ -3,18 +3,25 @@ import FieldCore
 
 @main struct QuartzFieldApp: App {
     @StateObject var model = Model()
+    @AppStorage("uiLanguage") private var language = Language.english
     var body: some Scene {
         Window("QuartzField", id:"main") {
             Home(model:model)
                 .preferredColorScheme(.dark)
-                .frame(minWidth:830,minHeight:550)
+                .environment(\.locale,Locale(identifier:language.rawValue))
+                .id(language)
+                .frame(minWidth:860,minHeight:550)
                 .task { await model.monitor() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width:990,height:625)
+        .onChange(of:language) { _,_ in
+            model.notice = ""
+            model.companion.hide()
+        }
         .commands {
             CommandGroup(replacing:.appSettings) {
-                Button("QuartzField 设置…"){ model.page = 2 }.keyboardShortcut(",")
+                Button(Copy.menu.text(language)){ model.page = 2 }.keyboardShortcut(",")
             }
         }
     }
@@ -22,87 +29,97 @@ import FieldCore
 
 struct Home: View {
     @ObservedObject var model: Model
+    @AppStorage("uiLanguage") private var language = Language.english
     @AppStorage("hud") private var hud = false
     @AppStorage("follow") private var follow = true
     @AppStorage("staticBackground") private var staticBackground = false
-    @AppStorage("careful") private var careful = true
+    @AppStorage("profile") private var profile = VulkanProfile.conservative
     @AppStorage("pixels") private var pixels = 100
     @AppStorage("workers") private var workers = 6
     @AppStorage("parallel") private var parallel = 3
     @AppStorage("useProxy") private var useProxy = false
     @AppStorage("proxy") private var endpoint = "http://127.0.0.1:7897"
-    @AppStorage("type") private var typeface = "系统默认"
+    @AppStorage("type") private var typeface = "system"
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Namespace private var railSelection
+    @State private var direction: CGFloat = 1
     private var field: Field { model.field }
     private var snap: Snapshot { model.snapshot }
     private var proxy: String { useProxy ? endpoint : "" }
     private func face(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        if typeface == "系统默认" { return .system(size:size,weight:weight) }
+        if typeface == "system" { return .system(size:size,weight:weight) }
         return .custom(typeface,size:size).weight(weight)
     }
     var body: some View {
         HStack(spacing:0) {
             VStack(spacing:17) {
-                Button { model.page = 0 } label: {
+                Button { navigate(0) } label: {
                     VStack(spacing:8) {
                         Emblem(name:"A").frame(width:36,height:36)
                         Text("QuartzField").font(.system(size:11,weight:.semibold)).tracking(-0.25)
                     }
                 }.help("QuartzField")
                 Divider().padding(.horizontal,19)
-                rail("gamecontroller.fill","游戏",0)
-                rail("arrow.down.circle.fill","资源",1)
+                rail("gamecontroller.fill",tr(.game),0)
+                rail("arrow.down.circle.fill",tr(.downloads),1)
                 Spacer()
-                rail("gearshape.fill","设置",2)
+                rail("gearshape.fill",tr(.settings),2)
             }
             .buttonStyle(.plain).padding(.top,53).padding(.bottom,22)
             .frame(width:84).background(Color(white:0.079))
             ZStack {
-                if model.page == 0 { launchView } else { preferences }
+                if model.page == 0 {
+                    launchView.transition(pageTransition)
+                } else {
+                    preferences.transition(pageTransition)
+                }
             }
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(Color(white:0.108))
+            .clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
+            .padding([.trailing,.top,.bottom],8)
         }
-        .font(face(14)).ignoresSafeArea(.container,edges:.top)
+        .background(Color(white:0.079)).font(face(14)).ignoresSafeArea(.container,edges:.top)
         .onReceive(Timer.publish(every:0.4,on:.main,in:.common).autoconnect()) { _ in
             if follow && !model.playing && snap.launcherPID != nil { model.companion.follow(snap,mark:"A") } else { model.companion.hide() }
         }
         .onDisappear { model.companion.hide() }
         .task(id:model.selected) { await model.refresh(proxy) }
         .task { await model.background(proxy:proxy) }
+        .task { await model.refreshPolicy(proxy) }
         .alert(item:$model.plan) { plan in
-            Alert(title:Text(plan.summary),message:Text("下载至独立目录，仅预下载并校验。官方启动器可能不会复用这些分卷。"),
-                  primaryButton:.default(Text("开始下载")){ model.download(plan,proxy:proxy,workers:parallel) },
-                  secondaryButton:.cancel(Text("取消")))
+            Alert(title:Text(plan.summary),message:Text(tr(.warning)),
+                  primaryButton:.default(Text(tr(.start))){ model.download(plan,proxy:proxy,workers:parallel) },
+                  secondaryButton:.cancel(Text(tr(.cancel))))
         }
+    }
+    private func navigate(_ page:Int) {
+        guard page != model.page else { return }
+        direction = page > model.page ? 1 : -1
+        let immediate = reduced || NSApp.currentEvent?.type == .keyDown
+        withAnimation(immediate ? nil : .timingCurve(0.22,1,0.36,1,duration:0.24)) { model.page = page }
+    }
+    private var pageTransition: AnyTransition {
+        if reduced { return .identity }
+        return .asymmetric(insertion:.opacity.combined(with:.offset(y:12*direction)),
+                           removal:.opacity.combined(with:.offset(y:-7*direction)))
     }
     private func rail(_ icon:String,_ title:String,_ id:Int) -> some View {
         let selected = model.page == id
-        return Button { model.page = id } label: {
+        return Button { navigate(id) } label: {
             VStack(spacing:6) {
                 Image(systemName:icon).font(.system(size:18)).frame(width:55,height:33)
-                    .background(selected ? gold.opacity(0.16) : .clear,in:Capsule())
-                Text(title).font(face(12,.medium))
+                    .background {
+                        if selected {
+                            Capsule().fill(gold.opacity(0.16)).matchedGeometryEffect(id:"rail",in:railSelection)
+                        }
+                    }
+                Text(title).font(face(12,.medium)).lineLimit(1).minimumScaleFactor(0.75)
             }.frame(width:70,height:59).contentShape(Rectangle())
         }.foregroundStyle(selected ? gold : Color.white.opacity(0.63))
     }
-    private var channels: some View {
-        HStack(spacing:5) {
-            ForEach(Channel.allCases){ c in
-                Button { model.selected = c } label: {
-                    HStack(spacing:7) {
-                        if let icon = model.icons[c] {
-                            Image(nsImage:icon).resizable().interpolation(.high).frame(width:23,height:23)
-                        } else {
-                            Image(systemName:c == .official ? "bird.fill":"tv").frame(width:23,height:23)
-                        }
-                        Text(c.title).font(face(14,.semibold))
-                    }.padding(.horizontal,13).frame(height:36)
-                    .background(c == model.selected ? Color(white:0.23) : .clear,in:Capsule())
-                    .foregroundStyle(c == model.selected ? .white : .white.opacity(0.65))
-                }.buttonStyle(.plain)
-            }
-        }.padding(4).background(Color(white:0.074).opacity(0.92),in:Capsule()).disabled(model.busy)
-    }
+    private var channels: some View { ChannelPicker(model:model) }
     private var state: some View {
         HStack(spacing:7) {
             Circle().fill(snap.processes.isEmpty ? Color.gray : Color.green).frame(width:7,height:7)
@@ -120,19 +137,19 @@ struct Home: View {
                     .background(.black.opacity(0.64),in:Capsule())
                     .frame(maxWidth:.infinity,alignment:.trailing)
                 Spacer()
-                Text("明日方舟：终末地").font(face(34,.bold)).shadow(color:.black.opacity(0.65),radius:8)
+                Text(tr(.title)).font(face(34,.bold)).lineLimit(1).minimumScaleFactor(0.75).shadow(color:.black.opacity(0.65),radius:8)
                 if !model.available.isEmpty { Text(model.available).font(face(13,.medium)).foregroundStyle(.white.opacity(0.86)) }
                 HStack(spacing:12) {
                     channels
                     Spacer()
-                    Button { model.page = 1 } label: {
+                    Button { navigate(1) } label: {
                         Image(systemName:"arrow.down.to.line").font(.system(size:17,weight:.medium))
                             .frame(width:48,height:48).background(.white.opacity(0.18),in:Circle())
-                    }.buttonStyle(.plain).help("下载与校验")
+                    }.buttonStyle(.plain).help(tr(.files))
                     Button { primaryAction() } label: {
                         HStack(spacing:12) {
                             if model.busy { ProgressView().controlSize(.small) }
-                            Text(primaryTitle).font(face(16,.bold))
+                            Text(primaryTitle).font(face(16,.bold)).lineLimit(1).minimumScaleFactor(0.8)
                             Image(systemName:"arrow.up.right").fontWeight(.bold)
                         }.padding(.horizontal,24).frame(height:50).foregroundStyle(.black).background(gold,in:Capsule())
                     }.buttonStyle(.plain).disabled(model.busy)
@@ -146,13 +163,13 @@ struct Home: View {
     }
     private var launchMessage: String? {
         if !model.notice.isEmpty { return model.notice }
-        if !field.ready { return "首次下载约 345 MB" }
+        if !field.ready { return tr(.first) }
         if snap.gamePID != nil { return snap.report.warning ?? snap.report.api }
         return nil
     }
     private var primaryTitle:String {
-        if snap.gamePID != nil || snap.launcherPID != nil { return "切回窗口" }
-        return !field.ready || field.launcher == nil ? "一键准备" : "打开启动器"
+        if snap.gamePID != nil || snap.launcherPID != nil { return tr(.switchWindow) }
+        return !field.ready || field.launcher == nil ? tr(.setup) : tr(.open)
     }
     private func primaryAction() {
         if let pid = snap.gamePID ?? snap.launcherPID {
@@ -161,114 +178,201 @@ struct Home: View {
                 app.unhide()
                 app.activate(options:[.activateAllWindows])
                 model.notice = ""
-            } else { model.notice = "请从程序坞恢复渠道窗口。" }
-        } else { model.launch(proxy:proxy,hud:hud,scale:pixels,workers:workers,careful:careful) }
+            } else { model.notice = tr(.dock) }
+        } else { model.launch(proxy:proxy,hud:hud,scale:pixels,workers:workers,profile:profile) }
+    }
+    private func actionButton(_ title: Copy,_ symbol:String,filled:Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:9) {
+                Image(systemName:symbol).font(.system(size:14,weight:.medium)).frame(width:19)
+                Text(tr(title))
+                Spacer(minLength:0)
+            }
+        }.buttonStyle(ActionStyle(filled:filled))
     }
     private var resources: some View {
-        Group {
-            Section("渠道资源") {
-                LabeledContent("官方最新版本",value:model.available.isEmpty ? "暂无版本信息" : model.available)
-                LabeledContent("启动器",value:field.launcher?.deletingLastPathComponent().lastPathComponent ?? "未安装")
-                HStack {
-                    Button("获取游戏分卷"){ model.query(proxy:proxy) }
-                    Button("启动前校验"){ model.check(proxy) }.disabled(field.launcher == nil)
-                    Button("关联 Launcher.exe"){ model.locate() }
-                    Link("渠道官网 ↗",destination:model.selected.download)
-                }
-                HStack {
-                    Button("检查并更新渠道启动器") {
-                        let net = proxy, f = field
-                        model.notice = "正在检查官方启动器…"
-                        model.action {
-                            if (try? f.checkLauncher()) != nil { return "已验证本渠道 1.7.4 启动器。" }
-                            try Transfer(net).installLauncher(f,upgrade:true)
-                            return "渠道启动器已升级并校验。"
+        VStack(spacing:16) {
+            VStack(alignment:.leading,spacing:15) {
+                HStack(spacing:12) {
+                    if let icon=model.icons[model.selected] {
+                        Image(nsImage:icon).resizable().interpolation(.high)
+                            .frame(width:38,height:38).clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
+                    }
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(field.launcher?.deletingLastPathComponent().lastPathComponent ?? model.selected.title)
+                            .font(face(16,.semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(model.available.isEmpty ? tr(.unavailable) : model.available)
+                            .font(face(12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { NSWorkspace.shared.open(model.selected.download) } label: {
+                        Text(tr(.site))
+                    }.buttonStyle(ActionStyle(compact:true))
+                }.id(model.selected).transition(.opacity)
+                Divider()
+                Grid(horizontalSpacing:10,verticalSpacing:10) {
+                    GridRow {
+                        actionButton(.get,"arrow.down.to.line",filled:true) { model.query(proxy:proxy) }
+                        actionButton(.verify,"checkmark.shield") { model.check(proxy,profile:profile) }
+                            .disabled(field.launcher == nil)
+                    }
+                    GridRow {
+                        actionButton(.link,"link") { model.locate() }
+                        actionButton(.folder,"folder") {
+                            let path = Field.home.appendingPathComponent("Downloads")
+                            try? FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)
+                            NSWorkspace.shared.open(path)
                         }
-                    }.disabled(!field.ready || !snap.processes.isEmpty || field.launcher == nil)
-                    Button("检查 QuartzField 新版") {
-                        let net = proxy
-                        model.notice = "正在检查 GitHub Releases…"
-                        model.action { try Transfer(net).update(installed:release) }
+                    }
+                    GridRow {
+                        actionButton(.upgrade,"arrow.triangle.2.circlepath") {
+                            let net = proxy, f = field
+                            model.notice = tr(.checking)
+                            model.action {
+                                let transport = try Transfer(net)
+                                let rules = try PolicyStore.resolve(transport).policy
+                                if (try? f.checkLauncher(rules)) != nil { return tr(.launcherReady) }
+                                try transport.installLauncher(f,upgrade:true,rules:rules)
+                                return tr(.upgraded)
+                            }
+                        }.disabled(!field.ready || !snap.processes.isEmpty || field.launcher == nil)
+                        actionButton(.checkUpdates,"shippingbox") {
+                            let net = proxy
+                            model.notice = tr(.checkingReleases)
+                            model.action { try Transfer(net).update(installed:release) }
+                        }
                     }
                 }
-                Button("显示资源目录"){
-                    let path = Field.home.appendingPathComponent("Downloads")
-                    try? FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)
-                    NSWorkspace.shared.open(path)
+            }.padding(18).panelSurface()
+            VStack(spacing:12) {
+                HStack {
+                    Label(tr(.network),systemImage:"network").font(face(15,.semibold))
+                    Spacer()
+                    Button {
+                        Task { await model.refresh(proxy); await model.background(proxy:proxy) }
+                    } label: {
+                        Label(tr(.refresh),systemImage:"arrow.clockwise")
+                    }.buttonStyle(ActionStyle(compact:true))
                 }
-            }
-            Section("网络") {
-                Stepper("并行下载进程    \(parallel)",value:$parallel,in:1...6)
-                Toggle("使用下载代理",isOn:$useProxy)
-                if useProxy { TextField("HTTP / SOCKS5H",text:$endpoint) }
-                Button("刷新版本与背景"){ Task { await model.refresh(proxy); await model.background(proxy:proxy) } }
-            }
+                Divider()
+                HStack {
+                    Text(tr(.parallelLabel)).font(face(13,.medium))
+                    Spacer()
+                    HStack(spacing:4) {
+                        Button { parallel -= 1 } label: { Image(systemName:"minus").frame(width:18) }
+                            .disabled(parallel <= 1).accessibilityLabel(tr(.decrease))
+                        Text(String(parallel)).monospacedDigit().frame(width:30)
+                            .contentTransition(reduced ? .identity : .numericText())
+                            .animation(reduced ? nil : .easeOut(duration:0.16),value:parallel)
+                        Button { parallel += 1 } label: { Image(systemName:"plus").frame(width:18) }
+                            .disabled(parallel >= 6).accessibilityLabel(tr(.increase))
+                    }.buttonStyle(ActionStyle(compact:true))
+                }
+                HStack {
+                    Text(tr(.proxy)).font(face(13,.medium))
+                    Spacer()
+                    if useProxy {
+                        TextField("http://127.0.0.1:7897",text:$endpoint)
+                            .textFieldStyle(.plain).padding(.horizontal,10).frame(width:245,height:32)
+                            .background(.black.opacity(0.22),in:RoundedRectangle(cornerRadius:9,style:.continuous))
+                            .transition(reduced ? .identity : .opacity.combined(with:.offset(x:8)))
+                    }
+                    Toggle(tr(.proxy),isOn:$useProxy).labelsHidden().toggleStyle(.switch).tint(gold)
+                }.frame(height:32).animation(reduced ? nil : .easeOut(duration:0.18),value:useProxy)
+            }.padding(.horizontal,18).padding(.vertical,14).panelSurface()
         }
     }
     private var settings: some View {
         Group {
-            Section("启动器外观") {
-                LabeledContent("背景") {
-                    Picker("背景",selection:$staticBackground) {
-                        Text("动态").tag(false)
-                        Text("静态").tag(true)
-                    }.labelsHidden().pickerStyle(.segmented).frame(width:160)
+            Section(tr(.appearance)) {
+                Picker(tr(.language), selection:$language) {
+                    ForEach(Language.allCases,id:\.self) { Text($0.title).tag($0) }
+                }.pickerStyle(.menu)
+
+                LabeledContent(tr(.background)) {
+                    Picker(tr(.background),selection:$staticBackground) {
+                        Text(tr(.animated)).tag(false)
+                        Text(tr(.still)).tag(true)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:186)
                 }
-                Picker("系统字体",selection:$typeface) {
-                    ForEach(["系统默认","PingFang SC","Hiragino Sans GB","Songti SC"],id:\.self) { Text($0).tag($0) }
+                Picker(tr(.font),selection:$typeface) {
+                    Text(tr(.systemFont)).tag("system")
+                    ForEach(["PingFang SC","Hiragino Sans GB","Songti SC"],id:\.self) { Text($0).tag($0) }
                 }
-                Toggle("渠道窗口标志与版本信息",isOn:$follow)
+                Toggle(tr(.badge),isOn:$follow)
             }
-            Section("关于与运行状态") {
+            Section(tr(.about)) {
                 LabeledContent("QuartzField",value:"v" + release)
-                LabeledContent("项目仓库") { Link("github.com/LaokeQwQ/QuartzField ↗",destination:Field.repository) }
-                LabeledContent("渠道进程") { state }
-                LabeledContent("游戏渲染",value:snap.gamePID == nil ? "待检测" : snap.report.api)
-                LabeledContent("ACE 运行状态",value:"未验证")
-                LabeledContent("本地管线缓存",value:cacheSize)
+                LabeledContent(tr(.repository)) { Link("github.com/LaokeQwQ/QuartzField ↗",destination:Field.repository) }
+                LabeledContent(tr(.process)) { state }
+                LabeledContent(tr(.renderer),value:snap.gamePID == nil ? tr(.pending) : snap.report.api)
+                LabeledContent(tr(.ace),value:tr(.unverified))
+                LabeledContent(tr(.cache),value:cacheSize)
+                if snap.gamePID != nil {
+                    LabeledContent(tr(.cacheStatus),value:snap.report.warmup)
+                }
+                LabeledContent(tr(.driver),value:"MoltenVK 1.4.2")
+                LabeledContent(tr(.policy)) {
+                    Text(model.policyIssue ?? model.policy?.label ?? tr(.pending))
+                    Button { Task { await model.refreshPolicy(proxy) } } label: {
+                        Image(systemName:"arrow.clockwise")
+                    }.help(tr(.refreshRules))
+                }
                 if let issue = snap.report.warning { Text(issue).foregroundStyle(gold) }
             }
-            Section("图形与性能 · 重启渠道后生效") {
-                Picker("渲染比例",selection:$pixels) {
-                    Text("100%  原分辨率").tag(100)
+            Section(tr(.graphics)) {
+                Picker(tr(.scale),selection:$pixels) {
+                    Text(tr(.native)).tag(100)
                     Text("85%  MetalFX").tag(85)
                     Text("75%  MetalFX").tag(75)
                 }
-                Stepper("管线预热线程    \(workers)",value:$workers,in:1...8)
-                Toggle("保守渲染模式",isOn:$careful)
-                Toggle("显示 Metal 性能 HUD",isOn:$hud)
+                Stepper(tr(.warmup, workers),value:$workers,in:1...8)
+                Picker(tr(.profile),selection:$profile) {
+                    ForEach(VulkanProfile.allCases,id:\.self) { option in Text(option.title).tag(option) }
+                }
+                Toggle(tr(.hud),isOn:$hud)
             }
-            Section("本地文件") {
-                LabeledContent("FineWine 3.5.1",value:field.ready ? "已安装" : "未安装")
+            Section(tr(.local)) {
+                LabeledContent("FineWine 3.5.1",value:field.ready ? tr(.installed) : tr(.absent))
                 HStack {
                     if !field.ready {
-                        Button("导入运行时 .tar.xz") {
-                            if let url = model.pick("xz"){ let f=field; model.action{ try f.install(url); return "已校验并安装运行时" } }
+                        Button(tr(.importRuntime)) {
+                            if let url = model.pick("xz"){ let f=field; model.action{ try f.install(url); return tr(.runtimeInstalled) } }
                         }
                     }
-                    Button("打开目录"){ NSWorkspace.shared.open(field.root) }.disabled(!FileManager.default.fileExists(atPath:field.root.path))
-                    Button("查看日志"){ NSWorkspace.shared.activateFileViewerSelecting([field.log]) }.disabled(!FileManager.default.fileExists(atPath:field.log.path))
+                    if field.ready && !model.playing && snap.processes.isEmpty {
+                        Button(tr(.repair)){ model.repair(proxy) }
+                    }
+                    Button(tr(.openDirectory)){ NSWorkspace.shared.open(field.root) }.disabled(!FileManager.default.fileExists(atPath:field.root.path))
+                    Button(tr(.logs)){ NSWorkspace.shared.activateFileViewerSelecting([field.log]) }.disabled(!FileManager.default.fileExists(atPath:field.log.path))
                 }
             }
         }
     }
     private var cacheSize:String {
-        guard let n = try? field.cache.resourceValues(forKeys:[.fileSizeKey]).fileSize else { return "等待游戏生成" }
+        guard let n = try? field.cache.resourceValues(forKeys:[.fileSizeKey]).fileSize else { return tr(.noCache) }
         return ByteCountFormatter.string(fromByteCount:Int64(n),countStyle:.binary)
     }
     private var preferences: some View {
         VStack(alignment:.leading,spacing:10) {
-            HStack { Text(model.page == 1 ? "下载与校验" : "QuartzField 设置").font(face(22,.bold)); Spacer(); channels }
-            Form {
-                if model.page == 1 { resources } else { settings }
-            }.formStyle(.grouped).scrollContentBackground(.hidden).disabled(model.busy).id(model.page)
+            HStack { Text(model.page == 1 ? tr(.files) : tr(.preferences)).font(face(22,.bold)); Spacer(); channels }
+            ZStack {
+                if model.page == 1 {
+                    ScrollView {
+                        resources.padding(.vertical,6)
+                    }.scrollIndicators(.hidden).transition(pageTransition)
+                } else {
+                    Form { settings }.formStyle(.grouped).scrollContentBackground(.hidden)
+                        .transition(pageTransition)
+                }
+            }.disabled(model.busy).clipped()
             if model.busy || !model.notice.isEmpty {
                 HStack {
                     if model.busy { ProgressView().controlSize(.small) }
                     Text(model.notice).lineLimit(3).foregroundStyle(gold)
-                    if model.downloading { Spacer(); Button("暂停下载"){ model.pause() } }
+                    if model.downloading { Spacer(); Button(tr(.pause)){ model.pause() } }
                 }
             }
-        }.padding(.horizontal,26).padding(.top,28).padding(.bottom,12)
+        }.padding(.horizontal,24).padding(.top,20).padding(.bottom,14)
     }
 }

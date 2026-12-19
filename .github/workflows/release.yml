@@ -26,12 +26,14 @@ jobs:
           else
             ./scripts/package.sh
           fi
+      - name: Check public app contents and documentation
+        run: ./scripts/check-dmg.sh dist/*.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: QuartzField-arm64
           path: |
-            dist/*.zip
-            dist/*.sha256
+            dist/*.dmg
+            dist/*.dmg.sha256
           if-no-files-found: error
   prerelease:
     if: "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
@@ -48,6 +50,6 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n QuartzField-arm64
           sha256sum --check ./*.sha256
-          gh release create "$GITHUB_REF_NAME" ./*.zip ./*.sha256 --repo "$GITHUB_REPOSITORY" \
+          gh release create "$GITHUB_REF_NAME" ./*.dmg ./*.dmg.sha256 --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --title "QuartzField $GITHUB_REF_NAME" \
-            --notes "Apple Silicon · macOS 26+ · 非官方测试版。首次启动从上游下载运行时及渠道启动器。请查阅 README 中的验证范围和已知限制。"
+            --notes "Apple Silicon · macOS 26+ · Unofficial preview. See the English, Chinese and Japanese guides for setup and known limitations."

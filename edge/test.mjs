@@ -20,7 +20,7 @@ test('no arbitrary proxy',async()=>{
 })
 import {releases} from './worker.mjs'
 test('only release assets belonging to this repository',async()=>{
-  const name='QuartzField-0.1.0-beta.1-arm64.zip', tag_name='v0.1.0-beta.1'
+  const name='QuartzField-0.1.0-beta.1-arm64.dmg', tag_name='v0.1.0-beta.1'
   const asset={name,digest:'sha256:'+'d'.repeat(64),browser_download_url:'https://github.com/LaokeQwQ/QuartzField/releases/download/'+tag_name+'/'+name}
   const input=[
     {tag_name,draft:true,assets:[asset]},
@@ -28,4 +28,9 @@ test('only release assets belonging to this repository',async()=>{
     {tag_name,draft:false,assets:[asset],body:'extra'}
   ]
   assert.deepEqual(await releases(async()=>Response.json(input)),[{tag_name,draft:false,assets:[asset]}])
+})
+test('ZIP-only releases are not offered to DMG clients',async()=>{
+  const tag_name='v0.1.0-beta.3', name='QuartzField-0.1.0-beta.3-arm64.zip'
+  const asset={name,digest:'sha256:'+'a'.repeat(64),browser_download_url:'https://github.com/LaokeQwQ/QuartzField/releases/download/'+tag_name+'/'+name}
+  assert.deepEqual(await releases(async()=>Response.json([{tag_name,draft:false,assets:[asset]}])),[])
 })

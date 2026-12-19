@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "revision": 2,
+  "runtime": "finewine-12.0-rc1-3.5.1",
+  "archiveSHA256": "83357526728c6dc203beafd7700986fc67e67f0204cae371af31807e28096820",
+  "files": {
+    "bin/wine": "ad3e6067172e789709d19d24980af5a8299cbc82c9872fb7d049cbc2d5ea5a72",
+    "bin/wineserver": "1ed0a7818b5ea50dd07703aa0d8c636b11680e0fbcddeb22a4ee4c899a799788",
+    "lib/libMoltenVK.dylib": "5e832246f2fa42719b962f37c29dbe36305ad078168e9664c3a66d4382453488",
+    "lib/wine/aarch64-unix/ntdll.so": "07bca5a0cad37fac31b3b261739cbc3995db84db9c448a89d9519254ace8fedc",
+    "lib/wine/aarch64-unix/winemac.so": "cd89d650f90f725416d0154cc049cf4d4b839b1c269cbb2e9686adde94893242",
+    "lib/wine/aarch64-unix/winevulkan.so": "43e6110f683c8a44214ca04136f152648e94179a98b74dccd8ee3fbb743d79b8",
+    "lib/wine/aarch64-windows/xtajit64.dll": "0d53582f1f63707b55aa9de12e9b1083ccb54e2878ddf125c53fc45e98552e5d"
+  },
+  "disabledChannels": [],
+  "disabledProfiles": [],
+  "launchers": {
+    "official": {
+      "version": "1.7.4",
+      "launcher": "98b4b102edfa9552877df5320dff8072cd2ccb660cfd623366915ab7f2d49f4f",
+      "games": "4af324e475d09b4dc5f26bea9efec03726f2041547f7f2de23e9408ebe305e82",
+      "archive": "f4d830f129097e5b546b75cce730608e236b9a4ec896a44aa6e3352e5159f99e"
+    },
+    "bilibili": {
+      "version": "1.7.4",
+      "launcher": "87145c09a82740cee7db183b0d256ecb1c229024de8d950ec50451e08215b5c3",
+      "games": "be6071d4cdcd853bcf90da5144f1a49f7fc383859b3e534adb66628d7c15c5b0",
+      "archive": "e5610c22983faf11feafaf537220aa0c84f694da43de340e0ccaa16485317aa3"
+    }
+  },
+  "gameBuilds": {
+    "bilibili": {
+      "1.7.2": {
+        "listMD5": "56cd85b04c2ecf3645dfb73a26757d64",
+        "executableSHA256": "0652e81ec093b1d24737ca9dc30e48424d502ed82e07962d5981f29d8d90f3a4"
+      }
+    }
+  }
+}

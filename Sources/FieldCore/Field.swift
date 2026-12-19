@@ -4,7 +4,7 @@ import CryptoKit
 public enum Channel: String, CaseIterable, Identifiable, Sendable {
     case official, bilibili
     public var id: String { rawValue }
-    public var title: String { self == .official ? "官服" : "B 服" }
+    public var title: String { self == .official ? tr(.official) : tr(.bilibili) }
     public var folder: String { self == .official ? "Hypergryph Launcher" : "Arknights Endfield bilibili" }
     public var download: URL {
         URL(string: self == .official ? "https://endfield.hypergryph.com/" : "https://www.biligame.com/detail/?id=108422")!
@@ -67,11 +67,11 @@ public struct Field: Sendable {
     public func select(_ launcher: URL) throws {
         let url = launcher.standardizedFileURL.resolvingSymlinksInPath()
         guard url.lastPathComponent.lowercased() == "launcher.exe", FileManager.default.fileExists(atPath: url.path) else {
-            throw Problem("请选渠道目录下的 Launcher.exe")
+            throw Problem(tr(.pick))
         }
-        if channel == .official && url.path.lowercased().contains("bilibili") { throw Problem("检测到 B 服目录，请先切换渠道。") }
+        if channel == .official && url.path.lowercased().contains("bilibili") { throw Problem(tr(.switchB)) }
         if url.path.hasPrefix(root.appendingPathComponent("Prefixes").path + "/") && !url.path.hasPrefix(drive.path + "/") {
-            throw Problem("该启动器属于另一个渠道。")
+            throw Problem(tr(.otherChannel))
         }
         try FileManager.default.createDirectory(at: prefix, withIntermediateDirectories: true)
         try url.deletingLastPathComponent().path.write(to: prefix.appendingPathComponent("launcher.path"), atomically: true, encoding: .utf8)
@@ -83,7 +83,7 @@ public struct Field: Sendable {
         let result = path.hasPrefix(disk) ? "C:/" + String(path.dropFirst(disk.count)) : "Z:" + path
         return result.replacingOccurrences(of: "/", with: "\\")
     }
-    public func environment(hud: Bool = false, scale: Int = 100, workers: Int = 4, careful: Bool = false, base: [String:String] = ProcessInfo.processInfo.environment) -> [String:String] {
+    public func environment(hud: Bool = false, scale: Int = 100, workers: Int = 4, profile: VulkanProfile = .conservative, base: [String:String] = ProcessInfo.processInfo.environment) -> [String:String] {
         var env = base.filter { ["HOME","USER","LOGNAME","TMPDIR","SHELL"].contains($0.key) }
         env["PATH"] = runtime.path + "/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         env["LANG"] = "zh_CN.UTF-8"
@@ -103,10 +103,7 @@ public struct Field: Sendable {
             env["FINEWINE_RENDER_SCALE"] = String(scale)
             env["FINEWINE_METALFX_AUTO"] = "1"
         }
-        if careful {
-            env["MVK_CONFIG_FAST_MATH_ENABLED"] = "0"
-            env["MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS"] = "1"
-        }
+        profile.configure(&env)
         env["FEX_COMPACTBLOCKRECORDS"] = "1"
         env["QT_ENABLE_HIGHDPI_SCALING"] = "1"
         if hud { env["MTL_HUD_ENABLED"] = "1"; env["FINEWINE_METAL_HUD"] = "1" }
@@ -136,17 +133,25 @@ public struct Field: Sendable {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    public func install(_ file: URL) throws {
-        guard try Self.hash(file) == Self.digest else { throw Problem("运行时 SHA-256 不匹配，已取消解压。") }
+    public func install(_ file: URL, replacing:Bool = false) throws {
+        guard try Self.hash(file) == Self.digest else { throw Problem(tr(.runtimeMismatch)) }
         let fm = FileManager.default
         let staging = runtime.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
         try command(URL(fileURLWithPath: "/usr/bin/tar"), ["-xf",file.path,"-C",staging.path], env: ["PATH":"/usr/bin:/bin"])
         let unpacked = staging.appendingPathComponent(Self.runtimeID)
-        guard fm.isExecutableFile(atPath: unpacked.path + "/bin/wine") else { throw Problem("运行时文件不完整。") }
-        if !ready { try fm.moveItem(at: unpacked, to: runtime) }
-        guard ready else { throw Problem("请检查运行时安装目录。") }
+        guard fm.isExecutableFile(atPath: unpacked.path + "/bin/wine") else { throw Problem(tr(.incomplete)) }
+        let policy = try Policy.bundled()
+        try policy.checkRuntime(unpacked)
+        if (replacing || !ready) && fm.fileExists(atPath:runtime.path) {
+            for c in Channel.allCases {
+                guard try Field(c,at:root).processes().isEmpty else { throw Problem(tr(.repairBusy)) }
+            }
+            // Atomic APFS directory exchange, with the validated tree on the same volume.
+            guard renamex_np(unpacked.path,runtime.path,UInt32(RENAME_SWAP)) == 0 else { throw Problem(tr(.checkRuntime)) }
+        } else if !ready { try fm.moveItem(at: unpacked, to: runtime) }
+        guard ready else { throw Problem(tr(.checkRuntime)) }
     }
 
     func command(_ binary: URL, _ args: [String], env: [String:String], directory: URL? = nil, wait: Bool = true) throws {
@@ -167,19 +172,19 @@ public struct Field: Sendable {
         try task.run()
         if wait {
             task.waitUntilExit()
-            if task.terminationStatus != 0 { throw Problem("\(binary.lastPathComponent) 返回 \(task.terminationStatus)，请查看本地日志。") }
+            if task.terminationStatus != 0 { throw Problem(tr(.exitCode, binary.lastPathComponent, task.terminationStatus)) }
         }
     }
     public func prepare(scale: Int) throws {
         let fm = FileManager.default
-        guard ready else { throw Problem("请先安装 FineWine 运行时。") }
+        guard ready else { throw Problem(tr(.runtimeFirst)) }
         try fm.createDirectory(at: prefix, withIntermediateDirectories: true)
         let reg = drive.appendingPathComponent("QuartzField.reg")
         let text = Self.registry(scale: scale)
         let binary = runtime.appendingPathComponent("bin/wine")
         let fresh = !fm.fileExists(atPath: prefix.path + "/system.reg")
         if !fresh, (try? String(contentsOf: reg, encoding: .utf16)) == text { return }
-        guard try processes().isEmpty else { throw Problem("请先退出此渠道的启动器和游戏，再应用显示设置。") }
+        guard try processes().isEmpty else { throw Problem(tr(.displayQuit)) }
         let env = environment()
         if fresh {
             var boot = env
@@ -194,14 +199,19 @@ public struct Field: Sendable {
         try? fm.removeItem(at: file)
     }
 
-    public func launch(_ file: URL, hud: Bool = false, scale: Int = 100, workers: Int = 4, careful: Bool = false) throws {
-        guard file.pathExtension.lowercased() == "exe", FileManager.default.fileExists(atPath: file.path) else { throw Problem("未找到可运行的 .exe 文件。") }
-        guard file.lastPathComponent.lowercased() != "endfield.exe" else { throw Problem("请通过渠道启动器打开游戏。") }
+    public func launch(_ file: URL, hud: Bool = false, scale: Int = 100, workers: Int = 4, profile: VulkanProfile = .conservative, rules:Policy? = nil) throws {
+        guard file.pathExtension.lowercased() == "exe", FileManager.default.fileExists(atPath: file.path) else { throw Problem(tr(.missingExe)) }
+        guard file.lastPathComponent.lowercased() != "endfield.exe" else { throw Problem(tr(.officialOnly)) }
+        guard launcher == file else { throw Problem(tr(.officialOnly)) }
+        let signed = try rules ?? Policy.bundled()
+        try signed.allow(channel,profile:profile)
+        try signed.checkRuntime(runtime)
+        try checkLauncher(signed)
         var args = [windowsPath(file)]
         if channel == .official && file.lastPathComponent.lowercased() == "launcher.exe" {
             args += ["--game=Endfield", "--reason=4"]
         }
-        try command(runtime.appendingPathComponent("bin/wine"), args, env: environment(hud:hud,scale:scale,workers:workers,careful:careful), directory: file.deletingLastPathComponent(), wait: false)
+        try command(runtime.appendingPathComponent("bin/wine"), args, env: environment(hud:hud,scale:scale,workers:workers,profile:profile), directory: file.deletingLastPathComponent(), wait: false)
     }
 
     public func processes() throws -> [Int32:String] {

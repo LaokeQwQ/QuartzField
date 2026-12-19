@@ -10,3 +10,9 @@ dist/
 
 edge/.wrangler/
 .wrangler/
+*.key
+*.pem
+*.p8
+*.p12
+.env*
+.dev.vars*

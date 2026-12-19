@@ -45,8 +45,8 @@ enum Artwork {
             let tmp = base.appendingPathComponent(UUID().uuidString)
             defer { try? fm.removeItem(at:tmp) }
             try net.fetch(url,to:tmp,timeout:90,limit:32_000_000)
-            guard try Field.hash(tmp) == hash else { throw Problem("背景资源校验不符。") }
-            guard rename(tmp.path,target.path) == 0 else { throw Problem("本地背景保存失败。") }
+            guard try Field.hash(tmp) == hash else { throw Problem(tr(.mediaMismatch)) }
+            guard rename(tmp.path,target.path) == 0 else { throw Problem(tr(.mediaSave)) }
         }
     }
     static func icon(_ channel: Channel) -> NSImage? {
