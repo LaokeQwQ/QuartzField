@@ -24,7 +24,7 @@ struct Home: View {
     @ObservedObject var model: Model
     @AppStorage("hud") private var hud = false
     @AppStorage("follow") private var follow = true
-    @AppStorage("movie") private var movie = true
+    @AppStorage("staticBackground") private var staticBackground = false
     @AppStorage("careful") private var careful = true
     @AppStorage("pixels") private var pixels = 100
     @AppStorage("workers") private var workers = 6
@@ -111,19 +111,14 @@ struct Home: View {
     }
     private var launchView: some View {
         ZStack {
-            Backdrop(play:movie && phase == .active && !model.playing && !model.busy,poster:model.poster)
+            Backdrop(play:!staticBackground && phase != .background && !model.playing,poster:model.poster)
             LinearGradient(stops:[.init(color:.black.opacity(0.5),location:0),.init(color:.clear,location:0.24),
                                   .init(color:.clear,location:0.48),.init(color:.black.opacity(0.92),location:1)],
                            startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:12) {
-                HStack(spacing:12) {
-                    Spacer()
-                    state.padding(.horizontal,14).frame(height:34).background(.black.opacity(0.64),in:Capsule())
-                    Button { movie.toggle() } label: {
-                        Image(systemName:movie ? "pause.fill":"play.fill").font(.system(size:13))
-                            .frame(width:34,height:34).background(.black.opacity(0.64),in:Circle())
-                    }.buttonStyle(.plain).help(movie ? "暂停启动器背景":"播放启动器背景")
-                }
+                state.padding(.horizontal,14).frame(height:34)
+                    .background(.black.opacity(0.64),in:Capsule())
+                    .frame(maxWidth:.infinity,alignment:.trailing)
                 Spacer()
                 Text("明日方舟：终末地").font(face(34,.bold)).shadow(color:.black.opacity(0.65),radius:8)
                 if !model.available.isEmpty { Text(model.available).font(face(13,.medium)).foregroundStyle(.white.opacity(0.86)) }
@@ -142,16 +137,18 @@ struct Home: View {
                         }.padding(.horizontal,24).frame(height:50).foregroundStyle(.black).background(gold,in:Capsule())
                     }.buttonStyle(.plain).disabled(model.busy)
                 }.padding(.top,6)
-                Text(model.notice.isEmpty ? hint : model.notice).font(face(12)).lineLimit(2).foregroundStyle(.white.opacity(0.83))
-                    .frame(maxWidth:.infinity,alignment:.leading)
-            }.padding(.horizontal,32).padding(.top,28).padding(.bottom,23)
+                if let message = launchMessage {
+                    Text(message).font(face(12)).lineLimit(2).foregroundStyle(.white.opacity(0.9))
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                }
+            }.padding(.horizontal,32).padding(.vertical,28)
         }
     }
-    private var hint: String {
-        if !field.ready { return "首次准备将下载 FineWine 和渠道启动器，约 345 MB。游戏本体另行下载。" }
-        if field.launcher == nil { return "从鹰角获取渠道启动器，或在资源页关联已有安装。" }
+    private var launchMessage: String? {
+        if !model.notice.isEmpty { return model.notice }
+        if !field.ready { return "首次下载约 345 MB" }
         if snap.gamePID != nil { return snap.report.warning ?? snap.report.api }
-        return "在渠道窗口点「开始游戏」，保持 DirectX 11 未勾选。"
+        return nil
     }
     private var primaryTitle:String {
         if snap.gamePID != nil || snap.launcherPID != nil { return "切回窗口" }
@@ -178,7 +175,6 @@ struct Home: View {
                     Button("关联 Launcher.exe"){ model.locate() }
                     Link("渠道官网 ↗",destination:model.selected.download)
                 }
-                Text("已有版本优先获取增量，否则提示完整包大小。分卷只保存到 Downloads，官方程序负责游戏文件安装和更新，可能需要重新下载。").foregroundStyle(.secondary)
                 HStack {
                     Button("检查并更新渠道启动器") {
                         let net = proxy, f = field
@@ -205,13 +201,24 @@ struct Home: View {
                 Stepper("并行下载进程    \(parallel)",value:$parallel,in:1...6)
                 Toggle("使用下载代理",isOn:$useProxy)
                 if useProxy { TextField("HTTP / SOCKS5H",text:$endpoint) }
-                Text("仅影响 QuartzField 的请求。关闭时直连原站，不修改系统或游戏的网络设置。").foregroundStyle(.secondary)
                 Button("刷新版本与背景"){ Task { await model.refresh(proxy); await model.background(proxy:proxy) } }
             }
         }
     }
     private var settings: some View {
         Group {
+            Section("启动器外观") {
+                LabeledContent("背景") {
+                    Picker("背景",selection:$staticBackground) {
+                        Text("动态").tag(false)
+                        Text("静态").tag(true)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width:160)
+                }
+                Picker("系统字体",selection:$typeface) {
+                    ForEach(["系统默认","PingFang SC","Hiragino Sans GB","Songti SC"],id:\.self) { Text($0).tag($0) }
+                }
+                Toggle("渠道窗口标志与版本信息",isOn:$follow)
+            }
             Section("关于与运行状态") {
                 LabeledContent("QuartzField",value:"v" + release)
                 LabeledContent("项目仓库") { Link("github.com/LaokeQwQ/QuartzField ↗",destination:Field.repository) }
@@ -227,18 +234,9 @@ struct Home: View {
                     Text("85%  MetalFX").tag(85)
                     Text("75%  MetalFX").tag(75)
                 }
-                Stepper("后台管线预热线程    \(workers)",value:$workers,in:1...8)
-                Toggle("保守着色器数学与同步提交",isOn:$careful)
+                Stepper("管线预热线程    \(workers)",value:$workers,in:1...8)
+                Toggle("保守渲染模式",isOn:$careful)
                 Toggle("显示 Metal 性能 HUD",isOn:$hud)
-                Text("保守模式用于排查局部黑块，可能降低帧率。低于 100% 时会影响 Wine 窗口缩放。已有管线可在启动时预热，首次遇到的新材质仍需编译。").foregroundStyle(.secondary)
-            }
-            Section("启动器外观") {
-                Picker("系统字体",selection:$typeface) {
-                    ForEach(["系统默认","PingFang SC","Hiragino Sans GB","Songti SC"],id:\.self) { Text($0).tag($0) }
-                }
-                Toggle("播放动态背景",isOn:$movie)
-                Toggle("在兼容的渠道窗口显示标志和设置信息",isOn:$follow)
-                Text("字体只用于 QuartzField。游戏运行时自动停播动态背景。").foregroundStyle(.secondary)
             }
             Section("本地文件") {
                 LabeledContent("FineWine 3.5.1",value:field.ready ? "已安装" : "未安装")
@@ -264,10 +262,12 @@ struct Home: View {
             Form {
                 if model.page == 1 { resources } else { settings }
             }.formStyle(.grouped).scrollContentBackground(.hidden).disabled(model.busy).id(model.page)
-            HStack {
-                if model.busy { ProgressView().controlSize(.small) }
-                Text(model.notice).lineLimit(3).foregroundStyle(gold)
-                if model.downloading { Spacer(); Button("暂停"){ model.pause() } }
+            if model.busy || !model.notice.isEmpty {
+                HStack {
+                    if model.busy { ProgressView().controlSize(.small) }
+                    Text(model.notice).lineLimit(3).foregroundStyle(gold)
+                    if model.downloading { Spacer(); Button("暂停下载"){ model.pause() } }
+                }
             }
         }.padding(.horizontal,26).padding(.top,28).padding(.bottom,12)
     }
