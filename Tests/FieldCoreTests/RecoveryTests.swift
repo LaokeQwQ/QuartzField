@@ -25,6 +25,13 @@ final class RecoveryTests:XCTestCase {
         XCTAssertNil(GraphicsFailure.detect(lost+"\nmsync: bootstrapped mach port\nCreated 3 swapchain images"))
         XCTAssertNil(GraphicsFailure.detect("VK_ERROR_OUT_OF_DEVICE_MEMORY"))
     }
+    func testConsoleSessionCheck() {
+        XCTAssertTrue(LaunchGuard.sessionActive(["kCGSSessionOnConsoleKey":true]))
+        XCTAssertTrue(LaunchGuard.sessionActive(["kCGSessionOnConsoleKey":true]))
+        XCTAssertFalse(LaunchGuard.sessionActive(["kCGSSessionOnConsoleKey":true,"CGSSessionScreenIsLocked":true]))
+        XCTAssertFalse(LaunchGuard.sessionActive(["kCGSSessionOnConsoleKey":false]))
+        XCTAssertFalse(LaunchGuard.sessionActive([:]))
+    }
     func testOnlyHighConfidenceStartText() {
         for name in ["开始游戏","开始 游戏","Start Game"] {
             XCTAssertTrue(LaunchGuard.isStart(name,confidence:0.96))

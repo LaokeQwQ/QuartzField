@@ -35,7 +35,7 @@ jobs:
             dist/*.dmg
             dist/*.dmg.sha256
           if-no-files-found: error
-  prerelease:
+  release:
     if: "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
     needs: build
     runs-on: ubuntu-latest
@@ -50,6 +50,19 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n QuartzField-arm64
           sha256sum --check ./*.sha256
-          gh release create "$GITHUB_REF_NAME" ./*.dmg ./*.dmg.sha256 --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --prerelease --title "QuartzField $GITHUB_REF_NAME" \
-            --notes "Apple Silicon · macOS 26+ · Unofficial preview. See the English, Chinese and Japanese guides for setup and known limitations."
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            flags=(--latest)
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9.-]+$ ]]; then
+            flags=(--prerelease)
+          else
+            exit 1
+          fi
+          name="QuartzField-$version-arm64.dmg"
+          test -s "$name" && test -s "$name.sha256" || exit 1
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name"
+          gh release create "$GITHUB_REF_NAME" "$name" "$name.sha256" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag "${flags[@]}" --title "QuartzField $GITHUB_REF_NAME" \
+            --notes "**[Download DMG · 下载 · ダウンロード]($url)** · [SHA-256]($url.sha256)
+
+          Apple Silicon · macOS 26+ · Unofficial, ad hoc signed, not notarized. [Setup and limitations](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)"

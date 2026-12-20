@@ -8,6 +8,8 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
+<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg">下载 DMG · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
+
 为《明日方舟：终末地》国服 PC 版打造的非官方 macOS 启动器。可选[鹰角官服][hg]或[哔哩哔哩服][bili]，两个渠道分别保存游戏和运行环境。
 
 **[下载 Apple Silicon 版][release]** · [自动构建][ci] · [维护文档][ops]
@@ -18,7 +20,7 @@
 
 ## 首次使用
 
-1. 下载 arm64 DMG 及对应的校验文件，在下载目录执行下方命令。校验通过后打开 DMG，将 QuartzField.app 拖入「应用程序」。预发布包使用本地签名，未经 Apple 公证。
+1. 下载 arm64 DMG 及对应的校验文件，在下载目录执行下方命令。校验通过后打开 DMG，将 QuartzField.app 拖入「应用程序」。安装包使用本地签名，未经 Apple 公证。
 
    ```sh
    shasum -a 256 -c QuartzField-*.dmg.sha256
@@ -69,10 +71,10 @@ QuartzField 不注入游戏进程，不读写进程内存，不改游戏文件�
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0-beta.2
+./scripts/package.sh 0.2.0
 ```
 
-打包脚本会验证清单签名。推送以 v 开头的版本标签后，GitHub Actions 自动构建并创建预发布版。签名和部署步骤见[维护文档][ops]。
+打包脚本会验证清单签名。推送以 v 开头的版本标签后，GitHub Actions 自动构建并创建发布版。签名和部署步骤见[维护文档][ops]。
 
 本项目独立开发。游戏名称、素材与商标归各自权利人所有。感谢 [FineWine][fw]、[MoltenVK][mvk]、[HG-Link][links] 和 [Hi3Helper][helper]。
 

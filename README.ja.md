@@ -8,6 +8,8 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
+<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg">DMG をダウンロード · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
+
 『アークナイツ：エンドフィールド』中国本土向け PC 版を起動する非公式 macOS アプリです。[Hypergryph 公式版][hg] と [Bilibili 版][bili] を別々の Wine 環境で管理します。日本向けサーバーには対応していません。
 
 **[Apple Silicon 版をダウンロード][release]** · [ビルド履歴][ci] · [メンテナンス][ops]
@@ -18,7 +20,7 @@ Apple Silicon 搭載 Mac と macOS 26 以降が必要です。QuartzField は Sw
 
 ## 初回起動
 
-1. arm64 用 DMG と対応する SHA-256 ファイルをダウンロードし、保存先で次のコマンドを実行します。検証後に DMG を開き、QuartzField.app を「アプリケーション」にドラッグしてください。プレビュー版はアドホック署名で、Apple の公証は受けていません。
+1. arm64 用 DMG と対応する SHA-256 ファイルをダウンロードし、保存先で次のコマンドを実行します。検証後に DMG を開き、QuartzField.app を「アプリケーション」にドラッグしてください。配布版はアドホック署名で、Apple の公証は受けていません。
 
    ```sh
    shasum -a 256 -c QuartzField-*.dmg.sha256
@@ -69,10 +71,10 @@ QuartzField はゲームにコードを注入せず、プロセスメモリや�
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0-beta.2
+./scripts/package.sh 0.2.0
 ```
 
-パッケージの作成時にポリシーの署名を検証します。v から始まるタグをプッシュすると GitHub Actions がビルドとプレリリースの公開を行います。[署名とデプロイの手順][ops]
+パッケージの作成時にポリシーの署名を検証します。v から始まるタグをプッシュすると GitHub Actions がビルドとリリースの公開を行います。[署名とデプロイの手順][ops]
 
 本プロジェクトは非公式です。ゲーム名、素材、商標は各権利者に帰属します。[FineWine][fw]、[MoltenVK][mvk]、[HG-Link][links]、[Hi3Helper][helper] の各プロジェクトに感謝します。
 

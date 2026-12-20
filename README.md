@@ -8,6 +8,8 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
+<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg">Download DMG · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
+
 A native macOS launcher for the mainland China PC edition of **Arknights: Endfield**. Choose [Hypergryph][hg] or [Bilibili][bili]. Each has its own installation and Wine prefix.
 
 **[Download for Apple Silicon][release]** · [Builds][ci] · [Maintenance][ops]
@@ -18,7 +20,7 @@ Requires macOS 26 or later and an Apple Silicon Mac. QuartzField uses SwiftUI an
 
 ## First launch
 
-1. Download the arm64 DMG and its matching SHA-256 file. Run the following command in the download folder, then open the DMG and drag QuartzField.app to Applications. Preview builds are ad hoc signed and have no Apple notarization.
+1. Download the arm64 DMG and its matching SHA-256 file. Run the following command in the download folder, then open the DMG and drag QuartzField.app to Applications. Builds are ad hoc signed and have no Apple notarization.
 
    ```sh
    shasum -a 256 -c QuartzField-*.dmg.sha256
@@ -71,10 +73,10 @@ Under `~/Library/Application Support/QuartzField`, `Prefixes/official` and `Pref
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0-beta.2
+./scripts/package.sh 0.2.0
 ```
 
-The signed policy is verified during packaging. Tags starting with v trigger GitHub Actions to build and publish a prerelease. See [maintenance][ops] for signing and deployment.
+The signed policy is verified during packaging. Tags starting with v trigger GitHub Actions to build and publish a release. See [maintenance][ops] for signing and deployment.
 
 Independent project. Game titles, artwork and trademarks belong to their owners. Thanks to [FineWine][fw], [MoltenVK][mvk], [HG-Link][links] and [Hi3Helper][helper].
 

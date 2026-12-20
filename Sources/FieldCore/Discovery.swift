@@ -64,6 +64,11 @@ extension Field {
 }
 
 public enum LaunchGuard {
+    public static func sessionActive(_ session:[String:Any]) -> Bool {
+        let console = session["kCGSSessionOnConsoleKey"] ?? session["kCGSessionOnConsoleKey"]
+        return (console as? Bool)==true && (session["CGSSessionScreenIsLocked"] as? Bool) != true
+    }
+
     public static func isStart(_ label:String,confidence:Float) -> Bool {
         guard confidence>=0.75 else {return false}
         let value=label.filter { !$0.isWhitespace }.lowercased()
