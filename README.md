@@ -28,6 +28,14 @@ Requires macOS 26 or later and an Apple Silicon Mac. QuartzField uses SwiftUI an
 3. Install or update the game in the publisher’s launcher. To use Vulkan, leave the DirectX 11 compatibility box unchecked. Sign in there and use its Start button. Bilibili supports QR sign-in.
 4. Open **Settings → Appearance → Language** to switch between English, Simplified Chinese and Japanese. This affects QuartzField only. Choose **Background → Still** to stop the loop. The launcher also stops playback while the game runs.
 
+## Start, verify and recover
+
+- **Start game** checks the runtime, launcher and game build before handing off to the publisher. Discovery searches a bounded set of folders in the selected Wine drive. For an external installation choose **Link Launcher.exe**. The window icon opens the official launcher separately.
+- With macOS Accessibility and Screen Recording permission, QuartzField can recognize the Start button locally in the bottom-right of the verified launcher. Select **Settings → Appearance → Check permissions** to configure access. macOS may require another check or a restart after each grant. The app checks the button repeatedly, sends one click, and hides the launcher after the game process appears. A locked screen, unfamiliar layout, update or missing permission leaves control with the user. No desktop image is saved or transmitted. This optional integration still needs testing on an unlocked Mac.
+- **Downloads → Repair game** checks the publisher's final package part and compares the listed files against the official ZIP directory by size and CRC32. Expect a one-time download of the last part and a full read of installed base files. Cancel at any time. If files differ, select **Show launcher** and use **游戏完整性检查** beside the Start button. Only the publisher writes or repairs game files. Updates downloaded inside the game may not appear in the base archive.
+- If the game hangs with a GPU fault, quit the game and launcher and choose **Use stable settings**. This restores synchronous submission, four warm-up workers and no HUD. The separate cache reset moves the cache to Recovery for a cold rebuild. Use it only after both programs exit.
+- Compact HUD displays system GPU load and resident game memory. Choose Metal HUD for frame times. ACE module observation and the Windows service state are separate indicators. Neither certifies kernel protection or account safety.
+
 ## Performance
 
 | Setting | Suggested use |
@@ -63,7 +71,7 @@ Under `~/Library/Application Support/QuartzField`, `Prefixes/official` and `Pref
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0-beta.1
+./scripts/package.sh 0.2.0-beta.2
 ```
 
 The signed policy is verified during packaging. Tags starting with v trigger GitHub Actions to build and publish a prerelease. See [maintenance][ops] for signing and deployment.

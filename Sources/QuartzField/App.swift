@@ -30,7 +30,10 @@ import FieldCore
 struct Home: View {
     @ObservedObject var model: Model
     @AppStorage("uiLanguage") private var language = Language.english
-    @AppStorage("hud") private var hud = false
+    @AppStorage("hudMode") private var hudMode = "off"
+    @AppStorage("oneClick") private var oneClick = true
+    @State private var confirmingScan=false
+    @State private var confirmingCache=false
     @AppStorage("follow") private var follow = true
     @AppStorage("staticBackground") private var staticBackground = false
     @AppStorage("profile") private var profile = VulkanProfile.conservative
@@ -84,8 +87,19 @@ struct Home: View {
         .onReceive(Timer.publish(every:0.4,on:.main,in:.common).autoconnect()) { _ in
             if follow && !model.playing && snap.launcherPID != nil { model.companion.follow(snap,mark:"A") } else { model.companion.hide() }
         }
-        .onDisappear { model.companion.hide() }
-        .task(id:model.selected) { await model.refresh(proxy) }
+        .onDisappear { model.companion.hide(); model.hudPanel.hide() }
+        .alert(tr(.repairGame),isPresented:$confirmingScan) {
+            Button(tr(.scanNow)){ model.scanGame(proxy) }
+            Button(tr(.cancel),role:.cancel){}
+        } message: {Text(tr(.indexPrompt))}
+        .alert(tr(.cacheReset),isPresented:$confirmingCache) {
+            Button(tr(.cacheReset)) {
+                let f=field
+                model.action {try f.resetCache();return tr(.cacheDone)}
+            }
+            Button(tr(.cancel),role:.cancel){}
+        } message: {Text(tr(.cacheQuestion))}
+        .task(id:model.selected) { model.findLauncher(proxy); await model.refresh(proxy) }
         .task { await model.background(proxy:proxy) }
         .task { await model.refreshPolicy(proxy) }
         .alert(item:$model.plan) { plan in
@@ -122,7 +136,7 @@ struct Home: View {
     private var channels: some View { ChannelPicker(model:model) }
     private var state: some View {
         HStack(spacing:7) {
-            Circle().fill(snap.processes.isEmpty ? Color.gray : Color.green).frame(width:7,height:7)
+            Circle().fill(model.failure != nil ? Color.red : (snap.processes.isEmpty ? Color.gray : Color.green)).frame(width:7,height:7)
             Text(snap.status)
         }.font(face(12,.medium))
     }
@@ -142,6 +156,12 @@ struct Home: View {
                 HStack(spacing:12) {
                     channels
                     Spacer()
+                    if field.launcher != nil && snap.gamePID==nil {
+                        Button { launchOfficial() } label: {
+                            Image(systemName:"macwindow").font(.system(size:17,weight:.medium))
+                                .frame(width:48,height:48).background(.black.opacity(0.50),in:Circle())
+                        }.buttonStyle(.plain).help(tr(.officialWindow)).disabled(model.busy)
+                    }
                     Button { navigate(1) } label: {
                         Image(systemName:"arrow.down.to.line").font(.system(size:17,weight:.medium))
                             .frame(width:48,height:48).background(.white.opacity(0.18),in:Circle())
@@ -162,24 +182,38 @@ struct Home: View {
         }
     }
     private var launchMessage: String? {
+        if let failure=model.failure {return failure.description}
         if !model.notice.isEmpty { return model.notice }
         if !field.ready { return tr(.first) }
         if snap.gamePID != nil { return snap.report.warning ?? snap.report.api }
         return nil
     }
     private var primaryTitle:String {
-        if snap.gamePID != nil || snap.launcherPID != nil { return tr(.switchWindow) }
-        return !field.ready || field.launcher == nil ? tr(.setup) : tr(.open)
+        if model.failure != nil {return tr(.diagnose)}
+        if snap.gamePID != nil {return tr(.switchWindow)}
+        if !field.ready || field.launcher == nil {return tr(.setup)}
+        if field.game==nil {return tr(.open)}
+        return oneClick ? tr(.play) : tr(.open)
+    }
+    private func launchOfficial() {
+        if let pid=snap.launcherPID {
+            LauncherBridge.show(pid)
+            model.notice=tr(.repairHint)
+        } else {
+            model.launch(proxy:proxy,hud:hudMode=="metal",scale:pixels,workers:workers,profile:profile,automatic:false,maintenance:true)
+        }
     }
     private func primaryAction() {
-        if let pid = snap.gamePID ?? snap.launcherPID {
-            if let app = NSRunningApplication(processIdentifier:pid) {
-                NSApp.yieldActivation(to:app)
-                app.unhide()
-                app.activate(options:[.activateAllWindows])
-                model.notice = ""
-            } else { model.notice = tr(.dock) }
-        } else { model.launch(proxy:proxy,hud:hud,scale:pixels,workers:workers,profile:profile) }
+        if model.failure != nil {navigate(1);return}
+        if let pid=snap.gamePID {LauncherBridge.show(pid);return}
+        model.launch(proxy:proxy,hud:hudMode=="metal",scale:pixels,workers:workers,profile:profile,automatic:oneClick)
+    }
+    private func applyStable() {
+        profile = .conservative
+        workers = 4
+        hudMode = "off"
+        model.hudPanel.hide()
+        model.notice=tr(.safeDone)
     }
     private func actionButton(_ title: Copy,_ symbol:String,filled:Bool = false, action: @escaping () -> Void) -> some View {
         Button(action:action) {
@@ -192,6 +226,13 @@ struct Home: View {
     }
     private var resources: some View {
         VStack(spacing:16) {
+            if let issue=model.failure ?? (snap.gamePID == nil ? model.previousFault : nil) {
+                HStack {
+                    Label((model.failure == nil ? tr(.history)+" · " : "")+issue.description,systemImage:"exclamationmark.triangle").foregroundStyle(gold).font(face(12,.medium)).lineLimit(2)
+                    Spacer()
+                    Button(tr(.safe)){ applyStable() }.buttonStyle(ActionStyle(compact:true))
+                }.padding(14).panelSurface()
+            }
             VStack(alignment:.leading,spacing:15) {
                 HStack(spacing:12) {
                     if let icon=model.icons[model.selected] {
@@ -212,19 +253,43 @@ struct Home: View {
                 Divider()
                 Grid(horizontalSpacing:10,verticalSpacing:10) {
                     GridRow {
-                        actionButton(.get,"arrow.down.to.line",filled:true) { model.query(proxy:proxy) }
+                        actionButton(.repairGame,"wrench.and.screwdriver",filled:true) { confirmingScan=true }
+                            .disabled(field.gameFolder==nil || snap.gamePID != nil)
                         actionButton(.verify,"checkmark.shield") { model.check(proxy,profile:profile) }
                             .disabled(field.launcher == nil)
                     }
                     GridRow {
-                        actionButton(.link,"link") { model.locate() }
-                        actionButton(.folder,"folder") {
-                            let path = Field.home.appendingPathComponent("Downloads")
-                            try? FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)
-                            NSWorkspace.shared.open(path)
-                        }
+                        actionButton(.officialWindow,"macwindow") {launchOfficial()}
+                            .disabled(field.launcher==nil || snap.gamePID != nil)
+                        actionButton(.cacheReset,"arrow.counterclockwise") {confirmingCache=true}
+                            .disabled(!snap.processes.isEmpty || !FileManager.default.fileExists(atPath:field.cache.path))
                     }
+                }
+                if let result=model.integrity, !result.healthy {
+                    HStack {
+                        Label(result.summary,systemImage:"exclamationmark.triangle.fill").foregroundStyle(gold)
+                        Spacer()
+                        Button(tr(.officialWindow)) { launchOfficial() }.buttonStyle(ActionStyle(filled:true,compact:true))
+                    }
+                    Text(tr(.repairHint)).font(face(12)).foregroundStyle(.secondary)
+                }
+                Divider()
+                HStack {
+                    Button(tr(.selectFolder)){ model.findLauncher(proxy,interactive:true) }
+                    Button(tr(.link)){model.locate()}
+                    Spacer()
+                    Button(tr(.folder)){
+                        let path=Field.home.appendingPathComponent("Downloads")
+                        try? FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)
+                        NSWorkspace.shared.open(path)
+                    }
+                }.buttonStyle(ActionStyle(compact:true))
+            }.padding(18).panelSurface()
+            VStack(alignment:.leading,spacing:10) {
+                Label(tr(.downloads),systemImage:"arrow.down.circle").font(face(15,.semibold))
+                Grid(horizontalSpacing:10,verticalSpacing:10) {
                     GridRow {
+                        actionButton(.get,"arrow.down.to.line"){ model.query(proxy:proxy) }
                         actionButton(.upgrade,"arrow.triangle.2.circlepath") {
                             let net = proxy, f = field
                             model.notice = tr(.checking)
@@ -236,13 +301,13 @@ struct Home: View {
                                 return tr(.upgraded)
                             }
                         }.disabled(!field.ready || !snap.processes.isEmpty || field.launcher == nil)
-                        actionButton(.checkUpdates,"shippingbox") {
-                            let net = proxy
-                            model.notice = tr(.checkingReleases)
-                            model.action { try Transfer(net).update(installed:release) }
-                        }
                     }
                 }
+                Button(tr(.checkUpdates)) {
+                    let net = proxy
+                    model.notice = tr(.checkingReleases)
+                    model.action { try Transfer(net).update(installed:release) }
+                }.buttonStyle(ActionStyle(compact:true))
             }.padding(18).panelSurface()
             VStack(spacing:12) {
                 HStack {
@@ -300,13 +365,31 @@ struct Home: View {
                     ForEach(["PingFang SC","Hiragino Sans GB","Songti SC"],id:\.self) { Text($0).tag($0) }
                 }
                 Toggle(tr(.badge),isOn:$follow)
+                Toggle(tr(.oneClick),isOn:$oneClick)
+                if oneClick {
+                    Button(tr(.grant)) {
+                        LauncherBridge.requestPermissions()
+                        model.notice=LauncherBridge.permitted ? tr(.permissionsOK) : tr(.clickAccess)
+                    }
+                }
             }
             Section(tr(.about)) {
                 LabeledContent("QuartzField",value:"v" + release)
                 LabeledContent(tr(.repository)) { Link("github.com/LaokeQwQ/QuartzField ↗",destination:Field.repository) }
                 LabeledContent(tr(.process)) { state }
                 LabeledContent(tr(.renderer),value:snap.gamePID == nil ? tr(.pending) : snap.report.api)
-                LabeledContent(tr(.ace),value:tr(.unverified))
+                LabeledContent(tr(.aceModule),value:snap.gamePID==nil ? tr(.pending) : (model.moduleSeen ? tr(.moduleSeen) : tr(.moduleNotSeen)))
+                LabeledContent(tr(.service)) {
+                    Text(model.service?.title ?? tr(.notQueried))
+                    Button(tr(.probeACE)){model.queryService()}.disabled(snap.gamePID==nil || model.probing || model.policy==nil)
+                }
+                if let fault=model.failure ?? model.previousFault {
+                    LabeledContent(tr(.history),value:fault.description)
+                }
+                if snap.gamePID != nil {
+                    LabeledContent(tr(.gpuLoad),value:model.performance.gpuText)
+                    LabeledContent(tr(.memory),value:model.performance.memoryText)
+                }
                 LabeledContent(tr(.cache),value:cacheSize)
                 if snap.gamePID != nil {
                     LabeledContent(tr(.cacheStatus),value:snap.report.warmup)
@@ -330,7 +413,12 @@ struct Home: View {
                 Picker(tr(.profile),selection:$profile) {
                     ForEach(VulkanProfile.allCases,id:\.self) { option in Text(option.title).tag(option) }
                 }
-                Toggle(tr(.hud),isOn:$hud)
+                Picker(tr(.hudMode),selection:$hudMode) {
+                    Text(tr(.off)).tag("off")
+                    Text(tr(.overview)).tag("compact")
+                    Text(tr(.systemHUD)).tag("metal")
+                }
+                Button(tr(.safe)){applyStable()}
             }
             Section(tr(.local)) {
                 LabeledContent("FineWine 3.5.1",value:field.ready ? tr(.installed) : tr(.absent))
@@ -369,7 +457,11 @@ struct Home: View {
             if model.busy || !model.notice.isEmpty {
                 HStack {
                     if model.busy { ProgressView().controlSize(.small) }
-                    Text(model.notice).lineLimit(3).foregroundStyle(gold)
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(model.notice).lineLimit(3).foregroundStyle(gold)
+                        if let progress=model.progress {ProgressView(value:progress).tint(gold)}
+                    }
+                    if model.progress != nil {Spacer();Button(tr(.cancel)){ model.pause() }}
                     if model.downloading { Spacer(); Button(tr(.pause)){ model.pause() } }
                 }
             }

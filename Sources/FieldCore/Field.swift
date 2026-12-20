@@ -57,12 +57,9 @@ public struct Field: Sendable {
         return nil
     }
     public var game: URL? {
-        guard let base = launcher?.deletingLastPathComponent() else { return nil }
-        let children = (try? FileManager.default.contentsOfDirectory(at: base.appendingPathComponent("games"),
-                                   includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-        return (children + [base]).map { $0.appendingPathComponent("Endfield.exe") }.first {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
+        guard let exe = gameFolder?.appendingPathComponent("Endfield.exe"),
+              FileManager.default.fileExists(atPath:exe.path) else { return nil }
+        return exe
     }
     public func select(_ launcher: URL) throws {
         let url = launcher.standardizedFileURL.resolvingSymlinksInPath()

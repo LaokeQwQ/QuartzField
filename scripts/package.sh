@@ -1,10 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-0.2.0-beta.1}"
+version="${1:-0.2.0-beta.2}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || exit 2
 swift scripts/sign-policy.swift --verify
-swift build -c release --arch arm64 -Xswiftc -gnone -Xlinker -S -Xlinker -x
+flags=(-Xswiftc -gnone -Xlinker -S -Xlinker -x)
+if swift build --help | grep -A2 'debug-info-format' | grep -q 'none'; then
+    flags+=(-debug-info-format none)
+fi
+swift build -c release --arch arm64 "${flags[@]}"
 binary="$(swift build -c release --arch arm64 --show-bin-path)/QuartzField"
 mkdir -p dist
 app="dist/QuartzField.app"
@@ -39,6 +43,8 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>ja</string></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSScreenCaptureUsageDescription</key><string>Recognize the official Start button locally when you request automatic launch.</string>
+<key>NSAccessibilityUsageDescription</key><string>Press Start in the verified publisher launcher when you request automatic launch.</string>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"

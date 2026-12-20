@@ -42,11 +42,14 @@ extension Field {
     }
 
     public func verifyGame(with net: Transfer, rules: Policy? = nil) throws -> String {
-        guard let game else { return tr(.noGame) }
+        try gamePreflight(with:net,rules:rules).message
+    }
+    public func gamePreflight(with net:Transfer,rules:Policy?) throws -> (canPlay:Bool,message:String) {
+        guard let game else { return (false,tr(.noGame)) }
         let folder = game.deletingLastPathComponent()
         let version = localVersion ?? "0.0.0"
         let info = try net.gameInfo(channel, local:version)
-        guard version == "0.0.0" || info.version == version else { return tr(.updateFound, info.version) }
+        guard version == "0.0.0" || info.version == version else { return (false,tr(.updateFound, info.version)) }
         guard let digest = info.pkg?.game_files_md5, digest.count == 32 else { throw Problem(tr(.noDigest)) }
         let bytes = try Data(contentsOf:folder.appendingPathComponent("game_files"))
         let actual = Insecure.MD5.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
@@ -59,9 +62,9 @@ extension Field {
         }
         if let pin = rules?.gameBuilds?[channel.rawValue]?[info.version], pin.listMD5 == actual {
             guard try Self.hash(game) == pin.executableSHA256 else { throw Problem(tr(.badHeader,"Endfield.exe")) }
-            return tr(.verified, info.version) + " · Endfield.exe SHA-256 ✓"
+            return (true,tr(.verified, info.version) + " · Endfield.exe SHA-256 ✓")
         }
-        return tr(.verified, info.version)
+        return (true,tr(.verified, info.version))
     }
 }
 extension Transfer {

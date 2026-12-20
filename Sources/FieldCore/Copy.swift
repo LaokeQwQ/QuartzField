@@ -23,6 +23,7 @@ public func userMessage(_ error: Error) -> String {
 }
 
 public enum Copy: CaseIterable, Sendable {
+    case badDirectory,allMatched,badFiles,multiple
     case noLauncher,noGames,unknownBuild,mismatch,noGame,updateFound
     case noDigest,badList,badHeader,verified,newLauncher,archiveMismatch
     case quit,existing,noUpgrade,entryFailed,proxyFormat,badDestination
@@ -51,6 +52,14 @@ public enum Copy: CaseIterable, Sendable {
     case badRuntime,blocked,offline,unknown,ioError,cacheStatus
     case gameWarm,cold,driver,launcherReady,refreshRules,badCache
     case repair,repairBusy,repairing,parallelLabel,increase,decrease
+    case play,checkingStart,waitingGame,officialWindow,repairGame,fullCheck
+    case scanning,scanStopped,repairHint,selectFolder,found,clickAccess
+    case oneClick,grant,permissionsOK,manualStart,diagnose,probeACE
+    case serviceStopped,serviceActive,servicePending,notQueried,noSession,aceModule
+    case moduleSeen,moduleNotSeen,service,fault,lostTitle,safe
+    case safeDone,cacheReset,cacheDone,cacheQuestion,history,hudMode
+    case off,overview,systemHUD,gpuLoad,memory,indexPrompt
+    case scanNow,busyScan,verifiedState
     public func text(_ language: Language, arguments: [String] = []) -> String {
         let phrases = translations
         var output: String
@@ -67,6 +76,55 @@ public enum Copy: CaseIterable, Sendable {
 
     private var translations: (en:String, zh:String, ja:String) {
         switch self {
+        case .badDirectory: return ("Could not validate the official file index.", "官方文件索引校验失败。", "公式ファイル一覧を検証できません。")
+        case .allMatched: return ("All {0} files match · {1}", "官方包 {0} 个文件全部匹配 · {1}", "{0} ファイルすべて一致 · {1}")
+        case .badFiles: return ("Missing {0} · Changed {1}", "缺失 {0} 个 · 不一致 {1} 个", "不足 {0} 件 · 不一致 {1} 件")
+        case .multiple: return ("Multiple launchers found. Choose Launcher.exe.", "找到多个启动器，请手动选择 Launcher.exe。", "複数のランチャーが見つかりました。Launcher.exe を選択してください。")
+        case .play: return ("Start game", "开始游戏", "ゲームを開始")
+        case .checkingStart: return ("Checking files before launch…", "启动前校验中…", "起動前のファイル確認中…")
+        case .waitingGame: return ("Waiting for the game…", "等待游戏启动…", "ゲームの起動待ち…")
+        case .officialWindow: return ("Show launcher", "显示官方启动器", "ランチャーを表示")
+        case .repairGame: return ("Repair game", "修复游戏", "ゲームを修復")
+        case .fullCheck: return ("Checking the official file index…", "获取并校验官方文件索引…", "公式ファイル一覧を確認中…")
+        case .scanning: return ("Checked {0} of {1} files", "已检查 {0} / {1} 个文件", "{0} / {1} ファイルを確認済み")
+        case .scanStopped: return ("Scan cancelled. No files were changed.", "已取消检查，未修改游戏文件。", "検査を中止しました。ゲームファイルは変更されていません。")
+        case .repairHint: return ("Use the menu beside Start in the official launcher and choose 游戏完整性检查.", "请在官方启动按钮旁的菜单选择「游戏完整性检查」。", "公式ランチャーの開始ボタン横のメニューで「游戏完整性检查」を選択してください。")
+        case .selectFolder: return ("Find launcher", "查找启动器", "ランチャーを検索")
+        case .found: return ("Found and verified the {0} launcher.", "已定位并验证{0}启动器。", "{0} ランチャーを確認しました。")
+        case .clickAccess: return ("To start automatically, allow Accessibility and Screen Recording for QuartzField. You can also start manually.", "自动启动需要辅助功能和屏幕录制权限，也可在官方窗口手动启动。", "自動起動にはアクセシビリティと画面収録の許可が必要です。手動起動も可能です。")
+        case .oneClick: return ("Start through the official launcher", "自动点击官方「开始游戏」", "公式の開始ボタンを自動操作")
+        case .grant: return ("Check permissions", "检查权限", "権限を確認")
+        case .permissionsOK: return ("Automatic launch is available.", "自动启动权限已就绪。", "自動起動の権限を確認しました。")
+        case .manualStart: return ("Continue in the official launcher.", "请在官方启动器中继续。", "公式ランチャーで続けてください。")
+        case .diagnose: return ("Diagnostics", "诊断", "診断")
+        case .probeACE: return ("Check ACE service", "查询 ACE 服务", "ACE サービスを確認")
+        case .serviceStopped: return ("Service stopped", "服务未运行", "サービス停止中")
+        case .serviceActive: return ("Service running", "服务运行中", "サービス実行中")
+        case .servicePending: return ("Service changing state", "服务状态切换中", "サービス状態変更中")
+        case .notQueried: return ("Not checked", "尚未查询", "未確認")
+        case .noSession: return ("Start the game to check the service.", "请在游戏运行时查询。", "ゲーム起動中に確認してください。")
+        case .aceModule: return ("ACE module", "ACE 模块", "ACE モジュール")
+        case .moduleSeen: return ("Loaded", "已加载", "読み込み済み")
+        case .moduleNotSeen: return ("Not observed", "未观察到", "未検出")
+        case .service: return ("ACE service", "ACE 服务", "ACE サービス")
+        case .fault: return ("Metal GPU page fault · Vulkan device lost", "Metal GPU 地址错误 · Vulkan 设备丢失", "Metal GPU ページフォルト · Vulkan デバイス喪失")
+        case .lostTitle: return ("Graphics stopped responding", "图形设备已停止响应", "描画が停止しました")
+        case .safe: return ("Use stable settings", "使用稳定配置", "安定設定を使用")
+        case .safeDone: return ("Synchronous submits, four warm-up workers and no HUD. Restart both game and launcher.", "已改用同步提交、4 个预热线程并关闭 HUD。完全退出游戏和渠道启动器后生效。", "同期送信・事前処理 4 スレッド・HUD オフを設定しました。ゲームとランチャーを再起動してください。")
+        case .cacheReset: return ("Back up and reset Vulkan cache", "备份并重建 Vulkan 缓存", "Vulkan キャッシュを退避")
+        case .cacheDone: return ("Cache backed up. The game will rebuild it next time.", "缓存已备份，下次启动时由游戏重建。", "キャッシュを退避しました。次回ゲーム起動時に再生成されます。")
+        case .cacheQuestion: return ("Rebuilding may cause compilation pauses on the next launch.", "下次启动会重新编译着色器，可能短暂卡顿。", "次回起動時に再コンパイルのため一時停止する場合があります。")
+        case .history: return ("Last graphics error", "上次图形异常", "直近の描画エラー")
+        case .hudMode: return ("Performance HUD", "性能 HUD", "パフォーマンス HUD")
+        case .off: return ("Off", "关闭", "オフ")
+        case .overview: return ("Compact", "精简", "コンパクト")
+        case .systemHUD: return ("Metal · FPS and frame time", "Metal · 帧率与帧时间", "Metal · FPS とフレーム時間")
+        case .gpuLoad: return ("GPU load (system)", "GPU 占用（整机）", "GPU 使用率（システム）")
+        case .memory: return ("Game memory", "游戏驻留内存", "ゲームの常駐メモリ")
+        case .indexPrompt: return ("Compare the base game against the official archive? The first check downloads the final package part. No game files will be overwritten.", "对比官方基础包？首次需要下载最后一个分卷，不覆盖游戏文件。", "公式配布ファイルと比較しますか？ 初回は最終分割ファイルを取得します。上書きは行いません。")
+        case .scanNow: return ("Start scan", "开始检查", "検査を開始")
+        case .busyScan: return ("Exit the game and finish any update first.", "请先退出游戏并完成正在进行的更新。", "ゲームを終了し、更新が終わってから実行してください。")
+        case .verifiedState: return ("Last full scan", "最近完整检查", "前回の全件検査")
         case .noLauncher: return ("No launcher linked.", "没有关联启动器。", "ランチャーが未設定です。")
         case .noGames: return ("Games.exe is missing. Repair the launcher.", "未找到 Games.exe，请使用渠道安装器修复。", "Games.exe がありません。ランチャーを修復してください。")
         case .unknownBuild: return ("No SHA-256 record for version {0}. Update QuartzField.", "当前版本 {0} 未收录 SHA-256，请通过官方启动器继续，或更新 QuartzField。", "バージョン {0} の SHA-256 が未登録です。QuartzField を更新してください。")
