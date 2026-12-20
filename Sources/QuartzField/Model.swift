@@ -13,7 +13,7 @@ import FieldCore
             hudPanel.hide()
             failure=nil; service=nil; moduleSeen=false; integrity=nil; lastProbePID=nil
             previousFault=field.failure()
-
+            exitWatch=ExitWatch(); exitInfo=nil
         }
     }
     @Published var snapshot = Snapshot()
@@ -61,6 +61,82 @@ import FieldCore
         _ = try? await Task.detached { try Artwork.load(proxy) }.value
         poster = Artwork.file("webp").flatMap(NSImage.init(contentsOf:))
     }
+    private var exitWatch=ExitWatch()
+    @Published var closing=false
+    @Published var exitInfo:String?
+
+    private func afterGame(_ state:Snapshot, field f:Field) async {
+        let helper=state.helperPID.flatMap(ChannelProcess.current)
+        guard let orphan=exitWatch.observe(state,helper:helper,now:ProcessInfo.processInfo.systemUptime),
+              UserDefaults.standard.object(forKey:"cleanHelper") as? Bool ?? true,
+              !busy, !closing, let signed=policy?.policy else {return}
+        closing=true
+        defer { closing=false }
+        let result=await Task.detached(priority:.utility) {
+            try f.finish(.helper,process:orphan,rules:signed)
+        }.result
+        guard f.channel==selected else {return}
+        if case .success=result {
+            exitInfo=tr(.cleanupDone)
+            if snapshot.helperPID==orphan.pid { snapshot.processes.removeValue(forKey:orphan.pid) }
+        }
+    }
+
+    struct CloseRequest:Identifiable {
+        let id=UUID()
+        let channel:Channel
+        let game:ChannelProcess?
+        let launcher:ChannelProcess?
+        let helper:ChannelProcess?
+        var title:String {tr(game != nil ? .endGame : (launcher != nil ? .closeLauncher : .closeHelper))}
+    }
+    @Published var closeRequest:CloseRequest?
+    func askToClose() {
+        guard !closing,!busy,!snapshot.maintenance else {return}
+        let game=snapshot.gamePID.flatMap(ChannelProcess.current)
+        let launcher=snapshot.launcherPID.flatMap(ChannelProcess.current)
+        let helper=snapshot.helperPID.flatMap(ChannelProcess.current)
+        guard game != nil || launcher != nil || helper != nil else {return}
+        closeRequest=CloseRequest(channel:selected,game:game,launcher:launcher,helper:helper)
+    }
+
+    func close(_ request:CloseRequest) {
+        guard !busy,!closing,request.channel==selected else {return}
+        let f=field
+        let signed=policy?.policy
+        closing=true
+        busy=true
+        hudPanel.hide()
+        companion.hide()
+        notice=tr(.closing)
+        exitInfo=nil
+        Task {
+            defer {closing=false;busy=false}
+            do {
+                let start=ProcessInfo.processInfo.systemUptime
+                let state=try await Task.detached {
+                    let rules=try signed ?? Policy.bundled()
+                    if let game=request.game {
+                        // This is only the explicit, confirmed action for an unresponsive game.
+                        try f.finish(.game,process:game,rules:rules)
+                    } else {
+                        if let helper=request.helper,ChannelProcess.current(helper.pid)==helper {
+                            try f.finish(.helper,process:helper,rules:rules)
+                        }
+                        if let launcher=request.launcher {
+                            try f.finish(.launcher,process:launcher,rules:rules)
+                        }
+                    }
+                    return Snapshot(processes:try f.processes())
+                }.value
+                guard f.channel==selected else {return}
+                snapshot=state
+                if state.gamePID==nil {failure=nil;service=nil;moduleSeen=false}
+                notice=tr(.closed,String(format:"%.1f",ProcessInfo.processInfo.systemUptime-start))
+            } catch {notice=userMessage(error)}
+        }
+    }
+
     func monitor() async {
         while !Task.isCancelled {
             let f = field
@@ -73,6 +149,12 @@ import FieldCore
             if !Task.isCancelled && selected == f.channel {
                 var s = Snapshot(processes:pair.0)
                 if s.gamePID != snapshot.gamePID {
+                    if snapshot.gamePID != nil && s.gamePID == nil {
+                        previousFault=f.failure()
+                        hudPanel.hide()
+                        if !busy { notice="" }
+                    }
+                    exitInfo=nil
                     service=nil;moduleSeen=false;failure=nil;lastProbePID=nil;lastModuleQuery = .distantPast
                 }
                 if let pid=s.gamePID,let start=ProcessDate.start(pid) {
@@ -88,7 +170,13 @@ import FieldCore
                     performance=details.2
                     moduleSeen=moduleSeen || details.3
                 }
+                guard !closing else {
+                    try? await Task.sleep(for:.milliseconds(200))
+                    continue
+                }
                 snapshot = s
+                await afterGame(s,field:f)
+                guard f.channel == selected && !Task.isCancelled else {continue}
                 if let pid=s.gamePID,pid != lastProbePID, moduleSeen, policy != nil,
                    let start=ProcessDate.start(pid), Date().timeIntervalSince(start)>30,
                    !probing && failure == nil {
@@ -98,7 +186,9 @@ import FieldCore
                 hudPanel.update(performance,pid:s.gamePID,enabled:UserDefaults.standard.string(forKey:"hudMode")=="compact",fault:failure != nil)
                 if playing != pair.1 { playing = pair.1 }
             }
-            try? await Task.sleep(for:.seconds(playing && UserDefaults.standard.string(forKey:"hudMode")=="compact" ? 1 : 3))
+            let cadence = snapshot.helperPID != nil && snapshot.gamePID == nil ? 1 :
+                (playing && UserDefaults.standard.string(forKey:"hudMode")=="compact" ? 1 : 3)
+            try? await Task.sleep(for:.seconds(cadence))
         }
     }
     func pick(_ type:String) -> URL? {
@@ -113,7 +203,7 @@ import FieldCore
         catch { notice = userMessage(error) }
     }
     func action(_ operation: @escaping @Sendable () throws -> String) {
-        guard !busy else { return }
+        guard !busy,!closing else { return }
         busy = true
         Task {
             do { notice = try await Task.detached { try operation() }.value }
@@ -219,9 +309,10 @@ import FieldCore
         }
     }
 
-    func launch(proxy:String,hud:Bool,scale:Int,workers:Int,profile:VulkanProfile,automatic:Bool,maintenance:Bool=false) {
-        guard !busy else {return}
+    func launch(proxy:String,hud:Bool,scale:Int,workers:Int,profile:VulkanProfile,display:GameDisplay,automatic:Bool,maintenance:Bool=false) {
+        guard !busy,!closing else {return}
         let f=field
+        exitInfo=nil
         let dpi=Int(NSScreen.main?.backingScaleFactor ?? 2)
         notice=f.ready ? tr(.checkingStart) : tr(.fetchRuntime)
         busy=true
@@ -259,7 +350,7 @@ import FieldCore
                     }
                     guard let exe=f.launcher else {throw Problem(tr(.installFailed))}
                     if state.launcherPID==nil {
-                        try f.launch(exe,hud:hud,scale:scale,workers:workers,profile:profile,rules:rules.policy)
+                        try f.launch(exe,hud:hud,scale:scale,workers:workers,profile:profile,display:display,rules:rules.policy)
                     }
                     return (rules,ready,message)
                 }.value

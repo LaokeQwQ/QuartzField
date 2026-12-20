@@ -8,7 +8,7 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
-<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg">下载 DMG · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
+<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.1/QuartzField-0.2.1-arm64.dmg">下载 DMG · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.1/QuartzField-0.2.1-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
 
 为《明日方舟：终末地》国服 PC 版打造的非官方 macOS 启动器。可选[鹰角官服][hg]或[哔哩哔哩服][bili]，两个渠道分别保存游戏和运行环境。
 
@@ -38,6 +38,13 @@
 - 若卡在加载界面并提示 GPU 地址错误，请完全退出游戏和启动器后点「使用稳定配置」，恢复同步提交、4 个预热线程并关闭 HUD。独立的缓存重建会将旧缓存移入 Recovery。
 - 精简 HUD 显示整机 GPU 占用和游戏驻留内存，帧时间请看 Metal HUD。ACE 模块加载和服务状态分开显示，两者均不能证明内核保护或账号安全。
 
+### 花线与退出卡住
+
+- 出现花线时，先退出游戏和渠道启动器，在「资源」中选择「备份并重建 Vulkan 缓存」。首次重新编译会慢一些。可通过「恢复上次缓存」还原同一系统、驱动和游戏版本的备份。缓存重建不会改动游戏安装文件。
+- 仅在屏幕上沿闪烁时，可尝试「设置 → 图形与性能 → 全屏模式 → 避开刘海」。完全退出渠道后生效。若登录窗口被遮挡，请切回同桌面无边框。100% 渲染比例默认关闭 MetalFX 自动缩放。
+- 正常退出请优先使用游戏菜单。若游戏窗口卡住，可在 QuartzField 首页点电源按钮，确认后结束游戏。未保存的进度可能丢失。游戏退出后，这个按钮可以关闭渠道启动器。
+- QuartzField 运行并监测当前渠道时，游戏退出 5 秒后若仍有同一网页辅助进程，会尝试单独清理。可在设置中关闭。程序不会自动结束游戏、登录器或整个 Wine 环境。
+
 ## 图形与性能
 
 | 选项 | 使用建议 |
@@ -46,7 +53,7 @@
 | 驱动默认 | 同步提交，由着色器控制快速数学。适合在同一场景做对照。 |
 | 异步提交 | 实验选项。相对「驱动默认」仅改变队列提交方式，留意输入延迟和帧时间。 |
 | 渲染比例 | 默认 100%。GPU 满载时可尝试 85% 或 75% 配合 MetalFX，文字可能变软。 |
-| 管线预热线程 | 默认 6。只能重放已有管线，新特效首次出现时仍可能卡顿。 |
+| 管线预热线程 | 默认 4，设为 0 可关闭后台重放。只能重放已有管线，新特效首次出现时仍可能卡顿。 |
 
 先退出游戏和渠道启动器，再测试新配置。首次加载结束后，打开 Metal HUD，在相同分辨率、帧率上限和游戏场景下沿固定路线跑 60 秒。第二次再看帧时间尖峰和操作响应。没有明确收益时保留原配置。缓存仅留在本机。
 
@@ -71,7 +78,7 @@ QuartzField 不注入游戏进程，不读写进程内存，不改游戏文件�
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0
+./scripts/package.sh 0.2.1
 ```
 
 打包脚本会验证清单签名。推送以 v 开头的版本标签后，GitHub Actions 自动构建并创建发布版。签名和部署步骤见[维护文档][ops]。

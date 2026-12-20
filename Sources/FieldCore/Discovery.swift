@@ -4,7 +4,10 @@ extension Field {
     public func launcherBelongsToChannel(pid:Int32,policy:Policy) throws -> Bool {
         guard let base=launcher?.deletingLastPathComponent(),try processes()[pid]=="games.exe" else {return false}
         let version=try policy.record(channel).version
-        let expected=windowsPath(base.appendingPathComponent(version+"/Games.exe"))
+        return try matchesExecutable(pid:pid,file:base.appendingPathComponent(version+"/Games.exe"))
+    }
+    func matchesExecutable(pid:Int32,file:URL) throws -> Bool {
+        let expected=windowsPath(file)
         let p=Process(),pipe=Pipe()
         p.executableURL=URL(fileURLWithPath:"/bin/ps")
         p.arguments=["-p",String(pid),"-o","comm="]

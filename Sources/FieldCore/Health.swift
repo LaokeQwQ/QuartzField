@@ -2,11 +2,19 @@ import Foundation
 import Darwin
 
 public enum GraphicsFailure:String,Sendable {
-    case address, lost
-    public var description:String { tr(self == .address ? .fault : .lost) }
+    case address, lost, encoder
+    public var description:String {
+        switch self {
+        case .address: return tr(.fault)
+        case .lost: return tr(.lost)
+        case .encoder: return tr(.encoderFault)
+        }
+    }
     public static func detect(_ text:String) -> Self? {
         let latest = text.components(separatedBy:"msync: bootstrapped").last ?? ""
         for line in latest.lowercased().split(whereSeparator:\.isNewline).reversed() {
+            if line.contains("created ") && line.contains("swapchain images with size") {return nil}
+            if line.contains("command encoder released without endencoding") {return .encoder}
             if line.contains("lost vkdevice") || line.contains("vk_error_device_lost") {
                 return line.contains("pagefault") || line.contains("gpu address fault") ? .address : .lost
             }
@@ -50,21 +58,10 @@ extension Field {
         try? handle.seek(toOffset:end > 131072 ? end-131072 : 0)
         let content=String(decoding:(try? handle.readToEnd()) ?? Data(),as:UTF8.self)
         if start != nil {return GraphicsFailure.detect(content)}
-        for line in content.split(whereSeparator:\.isNewline).reversed() where line.contains("Lost VkDevice") || line.contains("VK_ERROR_DEVICE_LOST") {
-            return GraphicsFailure.detect(String(line))
+        for line in content.split(whereSeparator:\.isNewline).reversed() {
+            if let result = GraphicsFailure.detect(String(line)) { return result }
         }
         return nil
-    }
-    public func resetCache() throws {
-        guard try processes().isEmpty else {throw Problem(tr(.quit))}
-        let fm=FileManager.default
-        guard cache.resolvingSymlinksInPath().path==cache.path,
-              (try? cache.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile)==true else {
-            throw Problem(tr(.noCache))
-        }
-        let backups=root.appendingPathComponent("Recovery/"+channel.rawValue)
-        try fm.createDirectory(at:backups,withIntermediateDirectories:true)
-        try fm.moveItem(at:cache,to:backups.appendingPathComponent(UUID().uuidString+"-pso.bak"))
     }
     // Read-only service query. Never starts or controls the protection service.
     public func serviceState(for pid:Int32,policy:Policy) throws -> ServiceState {

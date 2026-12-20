@@ -81,6 +81,6 @@ struct ChannelPicker: View {
         }
         .padding(4).background(Color(white:0.078).opacity(0.94),in:Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.07)))
-        .disabled(model.busy)
+        .disabled(model.busy || model.closing)
     }
 }

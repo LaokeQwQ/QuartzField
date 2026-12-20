@@ -60,6 +60,10 @@ public enum Copy: CaseIterable, Sendable {
     case safeDone,cacheReset,cacheDone,cacheQuestion,history,hudMode
     case off,overview,systemHUD,gpuLoad,memory,indexPrompt
     case scanNow,busyScan,verifiedState
+    case changedSession,closeFailed,encoderFault,closeLauncher,closeHelper
+    case endGame,endWarning,closeWarning,closing,closed
+    case cleanHelper,cleanupDone,displayMode,notchSafe,borderless
+    case newSettings,restoreCache,cacheRestored,cacheIncompatible,restorePrompt
     public func text(_ language: Language, arguments: [String] = []) -> String {
         let phrases = translations
         var output: String
@@ -125,6 +129,26 @@ public enum Copy: CaseIterable, Sendable {
         case .scanNow: return ("Start scan", "开始检查", "検査を開始")
         case .busyScan: return ("Exit the game and finish any update first.", "请先退出游戏并完成正在进行的更新。", "ゲームを終了し、更新が終わってから実行してください。")
         case .verifiedState: return ("Last full scan", "最近完整检查", "前回の全件検査")
+        case .changedSession: return ("The session changed. Nothing was closed.", "会话已变化，未关闭进程。", "セッションが変わったため終了しませんでした。")
+        case .closeFailed: return ("The process has not exited. Check the official window.", "进程尚未退出，请检查官方窗口。", "終了していません。公式ウインドウを確認してください。")
+        case .encoderFault: return ("Metal encoder error", "Metal 编码器异常", "Metal エンコーダーエラー")
+        case .closeLauncher: return ("Close launcher and helpers", "关闭启动器和残留进程", "ランチャーと補助プロセスを終了")
+        case .closeHelper: return ("Close leftover helper", "清理残留辅助进程", "残った補助プロセスを終了")
+        case .endGame: return ("End unresponsive game", "结束卡住的游戏", "応答しないゲームを終了")
+        case .endWarning: return ("Only use this if normal exit is stuck. Unsaved progress may be lost.", "仅在正常退出卡住时使用，未保存的进度可能丢失。", "通常の終了ができない場合のみ使用してください。未保存の進行状況は失われる可能性があります。")
+        case .closeWarning: return ("Stop this channel only. Finish any downloads or repairs first.", "仅关闭当前渠道。请先完成下载或修复。", "この配信元だけを終了します。ダウンロードや修復を先に完了してください。")
+        case .closing: return ("Closing…", "正在关闭…", "終了中…")
+        case .closed: return ("Closed in {0} s", "已关闭，用时 {0} 秒", "終了しました（{0} 秒）")
+        case .cleanHelper: return ("Clean up leftover web helper after game exit", "退出游戏后自动清理残留网页进程", "終了後に残った Web 補助プロセスを閉じる")
+        case .cleanupDone: return ("Closed the leftover game web helper.", "已关闭残留的游戏网页进程。", "残っていた Web 補助プロセスを終了しました。")
+        case .displayMode: return ("Full screen", "全屏模式", "フルスクリーン")
+        case .notchSafe: return ("Below camera housing", "避开刘海", "ノッチを避ける")
+        case .borderless: return ("Borderless desktop", "同桌面无边框", "ボーダーレス")
+        case .newSettings: return ("Restart the channel launcher to apply display settings.", "请退出并重开渠道启动器以应用显示设置。", "表示設定を適用するにはランチャーを再起動してください。")
+        case .restoreCache: return ("Restore previous cache", "恢复上次缓存", "直前のキャッシュを復元")
+        case .cacheRestored: return ("Restored the previous Vulkan cache.", "已恢复上次 Vulkan 缓存。", "直前の Vulkan キャッシュを復元しました。")
+        case .cacheIncompatible: return ("This backup belongs to a different build. Rebuild the cache instead.", "备份属于其他版本，请重建缓存。", "異なるバージョンのバックアップです。再生成してください。")
+        case .restorePrompt: return ("The current cache will be backed up before restoring the previous one.", "恢复上次缓存前将先备份当前缓存。", "直前のキャッシュに戻す前に、現在のキャッシュを退避します。")
         case .noLauncher: return ("No launcher linked.", "没有关联启动器。", "ランチャーが未設定です。")
         case .noGames: return ("Games.exe is missing. Repair the launcher.", "未找到 Games.exe，请使用渠道安装器修复。", "Games.exe がありません。ランチャーを修復してください。")
         case .unknownBuild: return ("No SHA-256 record for version {0}. Update QuartzField.", "当前版本 {0} 未收录 SHA-256，请通过官方启动器继续，或更新 QuartzField。", "バージョン {0} の SHA-256 が未登録です。QuartzField を更新してください。")

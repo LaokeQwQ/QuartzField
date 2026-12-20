@@ -34,11 +34,14 @@ struct Home: View {
     @AppStorage("oneClick") private var oneClick = true
     @State private var confirmingScan=false
     @State private var confirmingCache=false
+    @State private var confirmingRestore=false
+    @AppStorage("cleanHelper") private var cleanHelper=true
+    @AppStorage("gameDisplay") private var display=GameDisplay.borderless
     @AppStorage("follow") private var follow = true
     @AppStorage("staticBackground") private var staticBackground = false
     @AppStorage("profile") private var profile = VulkanProfile.conservative
     @AppStorage("pixels") private var pixels = 100
-    @AppStorage("workers") private var workers = 6
+    @AppStorage("workers") private var workers = 4
     @AppStorage("parallel") private var parallel = 3
     @AppStorage("useProxy") private var useProxy = false
     @AppStorage("proxy") private var endpoint = "http://127.0.0.1:7897"
@@ -92,6 +95,21 @@ struct Home: View {
             Button(tr(.scanNow)){ model.scanGame(proxy) }
             Button(tr(.cancel),role:.cancel){}
         } message: {Text(tr(.indexPrompt))}
+        .alert(model.closeRequest?.title ?? "",isPresented:Binding(
+            get:{ model.closeRequest != nil }, set:{ if !$0 {model.closeRequest=nil} }
+        ),presenting:model.closeRequest) { request in
+            Button(request.title,role:.destructive) { model.close(request) }
+            Button(tr(.cancel),role:.cancel){}
+        } message: { request in
+            Text(tr(request.game != nil ? .endWarning : .closeWarning))
+        }
+        .alert(tr(.restoreCache),isPresented:$confirmingRestore) {
+            Button(tr(.restoreCache)) {
+                let f=field
+                model.action {try f.restoreCache();return tr(.cacheRestored)}
+            }
+            Button(tr(.cancel),role:.cancel){}
+        } message: {Text(tr(.restorePrompt))}
         .alert(tr(.cacheReset),isPresented:$confirmingCache) {
             Button(tr(.cacheReset)) {
                 let f=field
@@ -147,9 +165,17 @@ struct Home: View {
                                   .init(color:.clear,location:0.48),.init(color:.black.opacity(0.92),location:1)],
                            startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:12) {
-                state.padding(.horizontal,14).frame(height:34)
-                    .background(.black.opacity(0.64),in:Capsule())
-                    .frame(maxWidth:.infinity,alignment:.trailing)
+                HStack(spacing:8) {
+                    state.padding(.horizontal,14).frame(height:34).background(.black.opacity(0.64),in:Capsule())
+                    if snap.gamePID != nil || snap.launcherPID != nil || snap.helperPID != nil {
+                        Button { model.askToClose() } label: {
+                            Image(systemName:"power").font(.system(size:15,weight:.medium))
+                                .frame(width:34,height:34).background(.black.opacity(0.64),in:Circle())
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(closeTitle).help(closeTitle)
+                            .disabled(model.busy || model.closing || snap.maintenance)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.trailing)
                 Spacer()
                 Text(tr(.title)).font(face(34,.bold)).lineLimit(1).minimumScaleFactor(0.75).shadow(color:.black.opacity(0.65),radius:8)
                 if !model.available.isEmpty { Text(model.available).font(face(13,.medium)).foregroundStyle(.white.opacity(0.86)) }
@@ -172,7 +198,7 @@ struct Home: View {
                             Text(primaryTitle).font(face(16,.bold)).lineLimit(1).minimumScaleFactor(0.8)
                             Image(systemName:"arrow.up.right").fontWeight(.bold)
                         }.padding(.horizontal,24).frame(height:50).foregroundStyle(.black).background(gold,in:Capsule())
-                    }.buttonStyle(.plain).disabled(model.busy)
+                    }.buttonStyle(.plain).disabled(model.busy || model.closing)
                 }.padding(.top,6)
                 if let message = launchMessage {
                     Text(message).font(face(12)).lineLimit(2).foregroundStyle(.white.opacity(0.9))
@@ -182,11 +208,16 @@ struct Home: View {
         }
     }
     private var launchMessage: String? {
+        if model.closing {return tr(.closing)}
         if let failure=model.failure {return failure.description}
         if !model.notice.isEmpty { return model.notice }
+        if let info=model.exitInfo {return info}
         if !field.ready { return tr(.first) }
         if snap.gamePID != nil { return snap.report.warning ?? snap.report.api }
         return nil
+    }
+    private var closeTitle:String {
+        tr(snap.gamePID != nil ? .endGame : (snap.launcherPID != nil ? .closeLauncher : .closeHelper))
     }
     private var primaryTitle:String {
         if model.failure != nil {return tr(.diagnose)}
@@ -200,13 +231,16 @@ struct Home: View {
             LauncherBridge.show(pid)
             model.notice=tr(.repairHint)
         } else {
-            model.launch(proxy:proxy,hud:hudMode=="metal",scale:pixels,workers:workers,profile:profile,automatic:false,maintenance:true)
+            model.launch(proxy:proxy,hud:hudMode=="metal",scale:pixels,workers:workers,profile:profile,display:display,automatic:false,maintenance:true)
         }
     }
     private func primaryAction() {
         if model.failure != nil {navigate(1);return}
         if let pid=snap.gamePID {LauncherBridge.show(pid);return}
-        model.launch(proxy:proxy,hud:hudMode=="metal",scale:pixels,workers:workers,profile:profile,automatic:oneClick)
+        model.launch(proxy:proxy,hud:hudMode=="metal",scale:pixels,workers:workers,profile:profile,display:display,automatic:oneClick)
+    }
+    private func noteRestart() {
+        if snap.launcherPID != nil || snap.gamePID != nil { model.notice=tr(.newSettings) }
     }
     private func applyStable() {
         profile = .conservative
@@ -264,6 +298,20 @@ struct Home: View {
                         actionButton(.cacheReset,"arrow.counterclockwise") {confirmingCache=true}
                             .disabled(!snap.processes.isEmpty || !FileManager.default.fileExists(atPath:field.cache.path))
                     }
+                }
+                if field.hasCacheBackup || snap.gamePID != nil || snap.launcherPID != nil || snap.helperPID != nil {
+                    HStack {
+                        if field.hasCacheBackup {
+                            Button(tr(.restoreCache)) {confirmingRestore=true}
+                                .disabled(!snap.processes.isEmpty)
+                        }
+                        Spacer()
+                        if snap.gamePID != nil || snap.launcherPID != nil || snap.helperPID != nil {
+                            Button(closeTitle) {
+                                model.askToClose()
+                            }.disabled(model.closing || snap.maintenance)
+                        }
+                    }.buttonStyle(ActionStyle(compact:true))
                 }
                 if let result=model.integrity, !result.healthy {
                     HStack {
@@ -365,6 +413,7 @@ struct Home: View {
                     ForEach(["PingFang SC","Hiragino Sans GB","Songti SC"],id:\.self) { Text($0).tag($0) }
                 }
                 Toggle(tr(.badge),isOn:$follow)
+                Toggle(tr(.cleanHelper),isOn:$cleanHelper)
                 Toggle(tr(.oneClick),isOn:$oneClick)
                 if oneClick {
                     Button(tr(.grant)) {
@@ -404,12 +453,15 @@ struct Home: View {
                 if let issue = snap.report.warning { Text(issue).foregroundStyle(gold) }
             }
             Section(tr(.graphics)) {
+                Picker(tr(.displayMode),selection:$display) {
+                    ForEach(GameDisplay.allCases,id:\.self) { mode in Text(mode.title).tag(mode) }
+                }
                 Picker(tr(.scale),selection:$pixels) {
                     Text(tr(.native)).tag(100)
                     Text("85%  MetalFX").tag(85)
                     Text("75%  MetalFX").tag(75)
                 }
-                Stepper(tr(.warmup, workers),value:$workers,in:1...8)
+                Stepper(tr(.warmup, workers),value:$workers,in:0...8)
                 Picker(tr(.profile),selection:$profile) {
                     ForEach(VulkanProfile.allCases,id:\.self) { option in Text(option.title).tag(option) }
                 }
@@ -419,6 +471,13 @@ struct Home: View {
                     Text(tr(.systemHUD)).tag("metal")
                 }
                 Button(tr(.safe)){applyStable()}
+            }
+            .onChange(of:display) { _,_ in noteRestart() }
+            .onChange(of:profile) { _,_ in noteRestart() }
+            .onChange(of:workers) { _,_ in noteRestart() }
+            .onChange(of:pixels) { _,_ in noteRestart() }
+            .onChange(of:hudMode) { old,new in
+                if old == "metal" || new == "metal" {noteRestart()}
             }
             Section(tr(.local)) {
                 LabeledContent("FineWine 3.5.1",value:field.ready ? tr(.installed) : tr(.absent))
@@ -453,7 +512,7 @@ struct Home: View {
                     Form { settings }.formStyle(.grouped).scrollContentBackground(.hidden)
                         .transition(pageTransition)
                 }
-            }.disabled(model.busy).clipped()
+            }.disabled(model.busy || model.closing).clipped()
             if model.busy || !model.notice.isEmpty {
                 HStack {
                     if model.busy { ProgressView().controlSize(.small) }

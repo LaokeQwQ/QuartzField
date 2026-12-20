@@ -80,7 +80,7 @@ public struct Field: Sendable {
         let result = path.hasPrefix(disk) ? "C:/" + String(path.dropFirst(disk.count)) : "Z:" + path
         return result.replacingOccurrences(of: "/", with: "\\")
     }
-    public func environment(hud: Bool = false, scale: Int = 100, workers: Int = 4, profile: VulkanProfile = .conservative, base: [String:String] = ProcessInfo.processInfo.environment) -> [String:String] {
+    public func environment(hud: Bool = false, scale: Int = 100, workers: Int = 4, profile: VulkanProfile = .conservative, display: GameDisplay = .borderless, base: [String:String] = ProcessInfo.processInfo.environment) -> [String:String] {
         var env = base.filter { ["HOME","USER","LOGNAME","TMPDIR","SHELL"].contains($0.key) }
         env["PATH"] = runtime.path + "/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         env["LANG"] = "zh_CN.UTF-8"
@@ -92,9 +92,10 @@ public struct Field: Sendable {
         env["WINEMSYNC"] = "1"
         env["WINEDEBUG"] = "-all,err+all"
         env["FINEWINE_ZERO_PAGES"] = "1"
-        env["FINEWINE_FULLSCREEN"] = "borderless"
+        env["FINEWINE_FULLSCREEN"] = display.rawValue
+        if scale == 100 { env["FINEWINE_METALFX_AUTO"] = "0" }
         env["FINEWINE_SHADER_OVERLAY"] = "off"
-        env["MVK_CONFIG_PIPELINE_CACHE_BACKGROUND_WORKERS"] = String(min(8,max(1,workers)))
+        env["MVK_CONFIG_PIPELINE_CACHE_BACKGROUND_WORKERS"] = String(min(8,max(0,workers)))
         env["FINEWINE_DPI_AWARE"] = "1"
         if scale == 75 || scale == 85 {
             env["FINEWINE_RENDER_SCALE"] = String(scale)
@@ -196,7 +197,7 @@ public struct Field: Sendable {
         try? fm.removeItem(at: file)
     }
 
-    public func launch(_ file: URL, hud: Bool = false, scale: Int = 100, workers: Int = 4, profile: VulkanProfile = .conservative, rules:Policy? = nil) throws {
+    public func launch(_ file: URL, hud: Bool = false, scale: Int = 100, workers: Int = 4, profile: VulkanProfile = .conservative, display: GameDisplay = .borderless, rules:Policy? = nil) throws {
         guard file.pathExtension.lowercased() == "exe", FileManager.default.fileExists(atPath: file.path) else { throw Problem(tr(.missingExe)) }
         guard file.lastPathComponent.lowercased() != "endfield.exe" else { throw Problem(tr(.officialOnly)) }
         guard launcher == file else { throw Problem(tr(.officialOnly)) }
@@ -204,11 +205,12 @@ public struct Field: Sendable {
         try signed.allow(channel,profile:profile)
         try signed.checkRuntime(runtime)
         try checkLauncher(signed)
+        try prepareCache(for:profile)
         var args = [windowsPath(file)]
         if channel == .official && file.lastPathComponent.lowercased() == "launcher.exe" {
             args += ["--game=Endfield", "--reason=4"]
         }
-        try command(runtime.appendingPathComponent("bin/wine"), args, env: environment(hud:hud,scale:scale,workers:workers,profile:profile), directory: file.deletingLastPathComponent(), wait: false)
+        try command(runtime.appendingPathComponent("bin/wine"), args, env: environment(hud:hud,scale:scale,workers:workers,profile:profile,display:display), directory: file.deletingLastPathComponent(), wait: false)
     }
 
     public func processes() throws -> [Int32:String] {
@@ -222,6 +224,9 @@ public struct Field: Sendable {
         try p.run()
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
+        guard p.terminationStatus==0 || (p.terminationStatus==1 && output.isEmpty) else {
+            throw Problem(tr(.changedSession))
+        }
         var found = [Int32:String](), id: Int32?
         for row in output.split(separator: "\n") {
             if row.first == "p" { id = Int32(row.dropFirst()) }

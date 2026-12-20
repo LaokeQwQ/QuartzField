@@ -8,7 +8,7 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
-<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg">DMG をダウンロード · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
+<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.1/QuartzField-0.2.1-arm64.dmg">DMG をダウンロード · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.1/QuartzField-0.2.1-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
 
 『アークナイツ：エンドフィールド』中国本土向け PC 版を起動する非公式 macOS アプリです。[Hypergryph 公式版][hg] と [Bilibili 版][bili] を別々の Wine 環境で管理します。日本向けサーバーには対応していません。
 
@@ -38,6 +38,13 @@ Apple Silicon 搭載 Mac と macOS 26 以降が必要です。QuartzField は Sw
 - GPU エラーで停止したらゲームとランチャーを終了し、「安定設定を使用」を選択します。同期送信、事前処理 4 スレッド、HUD オフに戻します。キャッシュの退避先は Recovery です。
 - コンパクト HUD はシステムの GPU 使用率とゲームの常駐メモリを表示します。フレーム時間は Metal HUD で確認してください。ACE のモジュールとサービスの状態だけでは保護機能の正常動作は確認できません。
 
+### 描画の乱れと終了時の問題
+
+- 線やノイズが出る場合はゲームと配信元ランチャーを終了し、「ダウンロード」で Vulkan キャッシュを退避してください。初回ロードは遅くなります。OS・ドライバ・ゲームが同じ場合は直前のキャッシュに戻せます。
+- 画面上端のちらつきには「設定 → グラフィックス → フルスクリーン → ノッチを避ける」を試し、配信元ランチャーを再起動します。ログイン画面が隠れる場合はボーダーレスに戻してください。100% では MetalFX の自動拡大を無効にします。
+- 通常はゲームのメニューから終了してください。応答しない場合に限り、ホームの電源ボタンで確認後にゲームを終了できます。未保存の進行状況が失われることがあります。終了後は同じボタンで配信元ランチャーを閉じられます。
+- QuartzField が選択中のゲームの終了を検出すると、5 秒以上経過しても残っている同一の Web 補助プロセスを終了します。設定で無効化できます。ゲーム、ログイン画面、Wine 環境全体は自動終了しません。
+
 ## グラフィックスとパフォーマンス
 
 | 設定 | 使い方 |
@@ -46,7 +53,7 @@ Apple Silicon 搭載 Mac と macOS 26 以降が必要です。QuartzField は Sw
 | ドライバ標準 | 同期送信を使い、高速演算をシェーダーごとに制御します。 |
 | 非同期送信 | 実験的な設定です。ドライバ標準からキューの送信方式だけを変更します。入力遅延とフレーム時間を比較してください。 |
 | 描画スケール | 初期値は 100% です。GPU 負荷が高い場合は MetalFX と 85% または 75% を試せます。文字がぼやける場合があります。 |
-| パイプライン事前処理 | 初期値は 6 スレッドです。記録済みのパイプラインを再利用します。新しいエフェクトではコンパイルが発生します。 |
+| パイプライン事前処理 | 初期値は 4 です。0 でバックグラウンド再生を無効にします。記録済みのパイプラインを再利用します。新しいエフェクトではコンパイルが発生します。 |
 
 設定を変更したらゲームとランチャーを終了して再起動します。初回ロード後に Metal HUD を有効にし、同じ解像度とフレームレート上限で同じルートを 60 秒間移動します。2 回目のフレーム時間と操作感を比較し、改善しない場合は元の設定に戻してください。キャッシュはローカルに保持されます。
 
@@ -71,7 +78,7 @@ QuartzField はゲームにコードを注入せず、プロセスメモリや�
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0
+./scripts/package.sh 0.2.1
 ```
 
 パッケージの作成時にポリシーの署名を検証します。v から始まるタグをプッシュすると GitHub Actions がビルドとリリースの公開を行います。[署名とデプロイの手順][ops]

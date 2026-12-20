@@ -8,7 +8,7 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a>
 </p>
 
-<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg">Download DMG · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.0/QuartzField-0.2.0-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
+<p align="center"><strong><a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.1/QuartzField-0.2.1-arm64.dmg">Download DMG · Apple Silicon</a></strong> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/download/v0.2.1/QuartzField-0.2.1-arm64.dmg.sha256">SHA-256</a> · <a href="https://github.com/LaokeQwQ/QuartzField/releases/latest">Latest</a></p>
 
 A native macOS launcher for the mainland China PC edition of **Arknights: Endfield**. Choose [Hypergryph][hg] or [Bilibili][bili]. Each has its own installation and Wine prefix.
 
@@ -38,6 +38,13 @@ Requires macOS 26 or later and an Apple Silicon Mac. QuartzField uses SwiftUI an
 - If the game hangs with a GPU fault, quit the game and launcher and choose **Use stable settings**. This restores synchronous submission, four warm-up workers and no HUD. The separate cache reset moves the cache to Recovery for a cold rebuild. Use it only after both programs exit.
 - Compact HUD displays system GPU load and resident game memory. Choose Metal HUD for frame times. ACE module observation and the Windows service state are separate indicators. Neither certifies kernel protection or account safety.
 
+### Artifacts and slow exits
+
+- For visual artifacts, quit both the game and publisher launcher. In Downloads, back up and reset the Vulkan cache. Expect a slower first load. Restore a matching backup if necessary. Switching shader math settings or changing the runtime or game build can also trigger a rebuild.
+- For flicker along the top edge, try **Settings → Graphics → Full screen → Below camera housing**. Restart the channel. Switch back to borderless if sign-in opens behind the game. Native resolution disables automatic MetalFX scaling.
+- Use the game menu for a normal exit. If the game stops responding, the home power button can end it after confirmation. Unsaved progress may be lost. After the game exits, the button can close the publisher launcher instead.
+- When monitoring this channel, QuartzField waits at least five seconds after the game exits before attempting to close its leftover web helper. Disable this in Settings if needed. Automatic cleanup never terminates the game, sign-in application or entire Wine session.
+
 ## Performance
 
 | Setting | Suggested use |
@@ -46,7 +53,7 @@ Requires macOS 26 or later and an Apple Silicon Mac. QuartzField uses SwiftUI an
 | Driver defaults | Synchronous submission and shader-controlled fast math. Compare with the default in the same scene. |
 | Async submits | Experimental. Changes only queue submission relative to Driver defaults. Check input response and frame times. |
 | Render scale | Start at 100%. Try 85% or 75% with MetalFX if GPU limited. Reduced scale may soften text. |
-| Pipeline warm-up | Six workers by default. Only recorded pipelines can be replayed. New effects can still stall. |
+| Pipeline warm-up | Four workers by default. Set 0 to disable background replay. Only recorded pipelines can be replayed. New effects can still stall. |
 
 Quit the game and channel launcher before testing a new profile. Let the first load finish, then repeat the same route for 60 seconds with Metal HUD enabled. Compare a second run at the same resolution and frame cap. Keep the original settings if there is no clear improvement. Cache contents stay on the Mac.
 
@@ -73,7 +80,7 @@ Under `~/Library/Application Support/QuartzField`, `Prefixes/official` and `Pref
 ```sh
 swift test
 node --test edge/test.mjs
-./scripts/package.sh 0.2.0
+./scripts/package.sh 0.2.1
 ```
 
 The signed policy is verified during packaging. Tags starting with v trigger GitHub Actions to build and publish a release. See [maintenance][ops] for signing and deployment.
